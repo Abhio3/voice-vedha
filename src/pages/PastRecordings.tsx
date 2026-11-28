@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Screen, TextButton } from '../components/Ui'
+import { AppHeader, Screen } from '../components/Ui'
 import { useSession, type FormState } from '../context/Session'
 import { bankName } from '../features/banking/banks'
 import { freshState, syncQuestion, type Field } from '../features/conversation/engine'
 import { clearHistory, deleteHistory, loadHistory, type HistoryItem } from '../features/history/store'
 
-const FIELDS: Field[] = ['name', 'account', 'branch', 'passbook', 'pan']
+const FIELDS: Field[] = ['name', 'account', 'branch', 'mobile', 'pan']
 
 export function PastRecordings() {
   const { t } = useTranslation()
@@ -53,10 +53,8 @@ export function PastRecordings() {
 
   return (
     <Screen>
-      <TextButton className="mt-4 self-start px-0" onClick={() => navigate('/speak')}>
-        {t('back')}
-      </TextButton>
-      <h1 className="text-3xl font-bold">{t('history.title')}</h1>
+      <AppHeader backTo="/speak" />
+      <h1 className="mt-4 text-3xl font-bold">{t('history.title')}</h1>
       <p className="mt-3 text-muted">{t('history.privacy')}</p>
       <p className="mt-2 text-muted">{t('history.external')}</p>
       {!items.length ? <p className="mt-8 text-lg">{t('history.empty')}</p> : null}

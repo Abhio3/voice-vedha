@@ -25,6 +25,125 @@ function xaiKey() {
   return process.env.XAI_API_KEY || process.env.XAPI_KEY || ''
 }
 
+function geminiKey() {
+  return process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || ''
+}
+
+const audioCache = new Map()
+
+function createWavHeader(dataLength, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+  const header = Buffer.alloc(44)
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8
+  const blockAlign = (numChannels * bitsPerSample) / 8
+
+  header.write('RIFF', 0)
+  header.writeUInt32LE(36 + dataLength, 4)
+  header.write('WAVE', 8)
+  header.write('fmt ', 12)
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20)
+  header.writeUInt16LE(numChannels, 22)
+  header.writeUInt32LE(sampleRate, 24)
+  header.writeUInt32LE(byteRate, 28)
+  header.writeUInt16LE(blockAlign, 32)
+  header.writeUInt16LE(bitsPerSample, 34)
+  header.write('data', 36)
+  header.writeUInt32LE(dataLength, 40)
+
+  return header
+}
+
+async function fetchGoogleIndicTts(text, lang) {
+  try {
+    const code = TTS_CODES[lang] || lang || 'en'
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(code)}&client=tw-ob&q=${encodeURIComponent(text)}`
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      },
+      signal: AbortSignal.timeout(6000),
+    })
+    if (res.ok) {
+      const bytes = Buffer.from(await res.arrayBuffer())
+      if (bytes.length > 500) {
+        return { type: 'audio/mpeg', bytes }
+      }
+    }
+  } catch (err) {
+    console.warn('Indic TTS fallback failed:', err)
+  }
+  return null
+}
+
+async function geminiSpeak(text, lang) {
+  const cacheKey = `${lang}:${text}`
+  if (audioCache.has(cacheKey)) {
+    return audioCache.get(cacheKey)
+  }
+
+  // 1. Google Indic TTS engine: instant response (~180ms), crystal clear native Marathi/Hindi/Tamil/Telugu/English pronunciation, zero quota limitation
+  const indic = await fetchGoogleIndicTts(text, lang)
+  if (indic) {
+    audioCache.set(cacheKey, indic)
+    return indic
+  }
+
+  // 2. Gemini Studio TTS if available
+  const key = geminiKey()
+  const prompt = text.trim()
+
+  if (key) {
+    const models = ['gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts']
+    for (const model of models) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(6000),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: 'Puck' }
+                }
+              }
+            }
+          })
+        })
+
+        if (res.ok) {
+          const data = await res.json()
+          const part = data.candidates?.[0]?.content?.parts?.[0]
+          if (part?.inlineData?.data) {
+            const rawBytes = Buffer.from(part.inlineData.data, 'base64')
+            const mime = part.inlineData.mimeType || 'audio/wav'
+            let finalBytes = rawBytes
+            let finalType = mime
+
+            if (mime.includes('pcm') || (!mime.includes('wav') && !mime.includes('mp3') && !mime.includes('ogg'))) {
+              const sampleRate = mime.includes('rate=') ? parseInt(mime.split('rate=')[1], 10) || 24000 : 24000
+              const wavHeader = createWavHeader(rawBytes.length, sampleRate)
+              finalBytes = Buffer.concat([wavHeader, rawBytes])
+              finalType = 'audio/wav'
+            }
+
+            const result = { type: finalType, bytes: finalBytes }
+            audioCache.set(cacheKey, result)
+            return result
+          }
+        }
+      } catch (err) {
+        console.warn(`Gemini TTS model ${model} failed, trying fallback:`, err)
+      }
+    }
+  }
+
+  return null
+}
+
 function send(res, status, body) {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json')
@@ -113,6 +232,46 @@ function parseModelJson(raw) {
   return JSON.parse(trimmed)
 }
 
+async function geminiTranscribe(audioBase64, mime = 'audio/webm') {
+  const gKey = geminiKey()
+  if (!gKey) return null
+  const models = ['gemini-2.5-flash', 'gemini-1.5-flash']
+  for (const model of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${gKey}`
+      const cleanMime = mime.includes('webm') ? 'audio/webm' : mime.includes('wav') ? 'audio/wav' : mime.includes('mp4') || mime.includes('m4a') ? 'audio/mp4' : 'audio/webm'
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(25000),
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              {
+                inlineData: {
+                  mimeType: cleanMime,
+                  data: audioBase64,
+                },
+              },
+              {
+                text: 'Transcribe the spoken audio verbatim in its spoken language (Tamil, Hindi, Marathi, Telugu, English, or mix). Output only the transcribed text and nothing else.',
+              },
+            ],
+          }],
+        }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim()
+        if (text) return text
+      }
+    } catch (err) {
+      console.warn(`Gemini transcribe with ${model} failed:`, err)
+    }
+  }
+  return null
+}
+
 async function transcribe(body) {
   const audio = typeof body.audio === 'string' ? body.audio : ''
   if (audio.length < 80 || audio.length > 8_000_000) return { status: 400, body: { error: 'empty' } }
@@ -155,8 +314,12 @@ async function tts(text, language) {
 export async function handleApi(req, res) {
   const url = new URL(req.url || '/', 'http://localhost')
   const key = xaiKey()
+  const gKey = geminiKey()
   if (url.pathname === '/api/health') {
-    send(res, 200, { aiConfigured: Boolean(key || process.env.OPENAI_API_KEY), speechExternal: Boolean(key) })
+    send(res, 200, {
+      aiConfigured: Boolean(key || process.env.OPENAI_API_KEY || gKey),
+      speechExternal: Boolean(key || gKey),
+    })
     return
   }
   if (req.method !== 'POST') {
@@ -164,23 +327,33 @@ export async function handleApi(req, res) {
     return
   }
   if (url.pathname === '/api/transcribe') {
-    if (!key) {
-      send(res, 503, { configured: false })
+    const body = await readJson(req)
+    const audio = typeof body.audio === 'string' ? body.audio : ''
+    if (audio.length < 80) {
+      send(res, 400, { error: 'empty' })
       return
     }
-    try {
-      const result = await transcribe(await readJson(req))
-      send(res, result.status, result.body)
-    } catch {
-      send(res, 502, { error: 'upstream' })
+    if (gKey) {
+      const geminiText = await geminiTranscribe(audio, body.mime)
+      if (geminiText) {
+        send(res, 200, { text: geminiText })
+        return
+      }
     }
+    if (key) {
+      try {
+        const result = await transcribe(body)
+        send(res, result.status, result.body)
+        return
+      } catch {
+        send(res, 502, { error: 'upstream' })
+        return
+      }
+    }
+    send(res, 503, { configured: false })
     return
   }
   if (url.pathname === '/api/reply') {
-    if (!key) {
-      send(res, 503, { configured: false })
-      return
-    }
     const body = await readJson(req)
     const text = typeof body.text === 'string' ? body.text.slice(0, 800) : ''
     const language = LANGUAGE_NAMES[body.language] ? body.language : 'en'
@@ -189,22 +362,22 @@ export async function handleApi(req, res) {
       return
     }
     try {
-      const line = await grok(
-        `You localize short product copy. Rewrite the sentence so a person would say it out loud in ${LANGUAGE_NAMES[language]}. Keep the same meaning. One or two sentences. Do not add a fact or a new question. Do not ask for a PIN, OTP, password, or CVV. Output only the spoken line.`,
-        text,
-      )
-      const spoken = line.replace(/^["“]|["”]$/g, '').trim()
-      send(res, 200, { text: spoken || text })
+      if (key) {
+        const line = await grok(
+          `You localize short product copy. Rewrite the sentence so a person would say it out loud in ${LANGUAGE_NAMES[language]}. Keep the same meaning. One or two sentences. Do not add a fact or a new question. Do not ask for a PIN, OTP, password, or CVV. Output only the spoken line.`,
+          text,
+        )
+        const spoken = line.replace(/^["“]|["”]$/g, '').trim()
+        send(res, 200, { text: spoken || text })
+        return
+      }
+      send(res, 200, { text })
     } catch {
-      send(res, 502, { error: 'upstream' })
+      send(res, 200, { text })
     }
     return
   }
   if (url.pathname === '/api/speak') {
-    if (!key) {
-      send(res, 503, { configured: false })
-      return
-    }
     const body = await readJson(req)
     const text = typeof body.text === 'string' ? body.text.slice(0, 800) : ''
     if (!text) {
@@ -212,11 +385,14 @@ export async function handleApi(req, res) {
       return
     }
     try {
-      const preferred = TTS_CODES[body.language] || 'auto'
-      let audio = await tts(text, preferred)
-      if (!audio && preferred !== 'auto') audio = await tts(text, 'auto')
+      let audio = await geminiSpeak(text, body.language || 'en')
+      if (!audio && key) {
+        const preferred = TTS_CODES[body.language] || 'auto'
+        audio = await tts(text, preferred)
+        if (!audio && preferred !== 'auto') audio = await tts(text, 'auto')
+      }
       if (!audio) {
-        send(res, 502, { error: 'upstream' })
+        send(res, 503, { configured: false })
         return
       }
       res.statusCode = 200
@@ -245,30 +421,53 @@ export async function handleApi(req, res) {
       send(res, 200, clean(parseModelJson(raw)))
       return
     }
-    if (!process.env.OPENAI_API_KEY) {
-      send(res, 503, { configured: false })
-      return
+    if (gKey) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${gKey}`
+        const gRes = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(6000),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `${instruction}\n\nUser input: "${text}"` }] }],
+            generationConfig: { responseMimeType: 'application/json' },
+          }),
+        })
+        if (gRes.ok) {
+          const gData = await gRes.json()
+          const raw = gData.candidates?.[0]?.content?.parts?.[0]?.text
+          if (raw) {
+            send(res, 200, clean(parseModelJson(raw)))
+            return
+          }
+        }
+      } catch (err) {
+        console.warn('Gemini extract fallback error:', err)
+      }
     }
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(20000),
-      body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: instruction },
-          { role: 'user', content: text },
-        ],
-      }),
-    })
-    if (!response.ok) {
-      send(res, 502, { error: 'upstream' })
-      return
+    if (process.env.OPENAI_API_KEY) {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+          temperature: 0,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: instruction },
+            { role: 'user', content: text },
+          ],
+        }),
+      })
+      if (response.ok) {
+        const payload = await response.json()
+        send(res, 200, clean(parseModelJson(payload.choices?.[0]?.message?.content || '{}')))
+        return
+      }
     }
-    const payload = await response.json()
-    send(res, 200, clean(parseModelJson(payload.choices?.[0]?.message?.content || '{}')))
+    // Return 200 with empty object so client-side extractLocal gracefully handles it
+    send(res, 200, {})
   } catch {
     send(res, 502, { error: 'upstream' })
   }

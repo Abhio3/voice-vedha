@@ -23,6 +23,8 @@ type SessionValue = {
   pending?: Pending
   setPending: (pending?: Pending) => void
   resetForm: () => void
+  speechSpeed: number
+  setSpeechSpeed: (speed: number) => void
 }
 
 const SessionContext = createContext<SessionValue | null>(null)
@@ -46,6 +48,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [selectedIds, setSelectedIds] = useState<string[]>(initial.selectedIds)
   const [form, setFormState] = useState<FormState>(emptyForm)
   const [pending, setPendingState] = useState<Pending>()
+  const [speechSpeed, setSpeechSpeedState] = useState<number>(() => {
+    const saved = localStorage.getItem('vv-speed')
+    return saved ? Number(saved) || 1.0 : 1.0
+  })
+
+  function setSpeechSpeed(val: number) {
+    setSpeechSpeedState(val)
+    localStorage.setItem('vv-speed', String(val))
+  }
 
   useEffect(() => {
     const custom = banks.filter((bank) => !DEFAULT_BANKS.some((item) => item.id === bank.id))
@@ -69,8 +80,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       pending,
       setPending: setPendingState,
       resetForm: () => setFormState(emptyForm()),
+      speechSpeed,
+      setSpeechSpeed,
     }),
-    [banks, selectedIds, form, pending],
+    [banks, selectedIds, form, pending, speechSpeed],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

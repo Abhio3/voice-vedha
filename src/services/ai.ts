@@ -34,6 +34,7 @@ export async function naturalize(text: string, language: string) {
 
 export async function understand(text: string, banks: Bank[], expecting?: string): Promise<Parsed> {
   const local = extractLocal(text, banks, expecting)
+  if (expecting === 'service' && local.transactionType) return local
   const enough = !!(local.transactionType && local.amount != null && (local.bankId || local.allBanks))
   if (enough || !(await aiConfigured())) return local
   try {
@@ -56,7 +57,7 @@ export async function understand(text: string, banks: Bank[], expecting?: string
       accountHolderName: local.accountHolderName ?? remote.accountHolderName,
       accountNumber: local.accountNumber ?? remote.accountNumber,
       branch: local.branch ?? remote.branch,
-      passbookNumber: local.passbookNumber ?? remote.passbookNumber,
+      mobile: local.mobile ?? remote.mobile,
       pan: local.pan ?? remote.pan,
     }
   } catch {

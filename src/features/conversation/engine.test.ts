@@ -4,6 +4,7 @@ import { extractLocal } from '../ai/extract'
 import { freshState, step } from './engine'
 import { scrubText } from '../history/store'
 import { amountWords } from '../pdf/amountWords'
+import { isDepositMatch, isWithdrawalMatch } from './voicePrompts'
 
 const banks = DEFAULT_BANKS
 const selected = ['sbi']
@@ -32,7 +33,7 @@ describe('tanglish withdrawal', () => {
     expect(next.skippedNow).toBe(true)
     expect(next.state.draft.skipped).toContain('account')
     expect(next.state.draft.amount).toBe(500)
-    expect(next.state.question).toBe('passbook')
+    expect(next.state.question).toBe('name')
   })
 
   it('understands Tamil script, Hindi, Marathi, and Telugu', () => {
@@ -64,8 +65,7 @@ describe('tanglish withdrawal', () => {
       const confirmed = say(reply, pending.state, ['hdfc'])
       expect(confirmed.state.draft.amount).toBe(500)
       expect(confirmed.state.draft.amountConfirmed).toBe(true)
-      expect(confirmed.state.question).not.toBe('confirmAmount')
-      expect(confirmed.state.wantsPreview).toBe(true)
+      expect(confirmed.state.question).toBe('account')
     }
     const ready = say('Generate form', pending.state, ['hdfc'], { generate: true })
     expect(ready.state.wantsPreview).toBe(false)
@@ -128,5 +128,112 @@ describe('amount words', () => {
     expect(amountWords(500, 'en').toLowerCase()).toContain('five hundred')
     expect(amountWords(500, 'ta')).toContain('ஐநூறு')
     expect(amountWords(2000, 'hi')).toContain('दो')
+  })
+})
+
+describe('voice operation matches', () => {
+  it('detects deposit across all 5 languages', () => {
+    expect(isDepositMatch('பணம் செலுத்த')).toBe(true)
+    expect(isDepositMatch('டெபாசிட்')).toBe(true)
+    expect(isDepositMatch('पैसे जमा करना')).toBe(true)
+    expect(isDepositMatch('पैसे भरणे')).toBe(true)
+    expect(isDepositMatch('నగదు డిపాజిట్')).toBe(true)
+    expect(isDepositMatch('Cash Deposit')).toBe(true)
+  })
+
+  it('detects withdrawal across all 5 languages', () => {
+    expect(isWithdrawalMatch('பணம் எடுக்க வேண்டும்')).toBe(true)
+    expect(isWithdrawalMatch('பணம் எடுத்தல்')).toBe(true)
+    expect(isWithdrawalMatch('पैसे निकालना')).toBe(true)
+    expect(isWithdrawalMatch('पैसे काढणे')).toBe(true)
+    expect(isWithdrawalMatch('విత్‌డ్రా చేయాలి')).toBe(true)
+    expect(isWithdrawalMatch('Cash Withdrawal')).toBe(true)
+  })
+
+  it('understands natural confirmations like "எஸ் ஆமா சரிதான்"', () => {
+    const parsedYes = extractLocal('எஸ் ஆமா சரிதான்', banks, 'confirmAccount')
+    expect(parsedYes.yes).toBe(true)
+    expect(parsedYes.no).toBe(false)
+
+    const parsedHindi = extractLocal('हाँ सही है', banks, 'confirmAccount')
+    expect(parsedHindi.yes).toBe(true)
+
+    const parsedMarathi = extractLocal('होय बरोबर आहे', banks, 'confirmAccount')
+    expect(parsedMarathi.yes).toBe(true)
+
+    const parsedTelugu = extractLocal('అవును సరిగ్గా ఉంది', banks, 'confirmAccount')
+    expect(parsedTelugu.yes).toBe(true)
+
+    const parsedNo = extractLocal('இல்லை தவறு', banks, 'confirmAccount')
+    expect(parsedNo.no).toBe(true)
+    expect(parsedNo.yes).toBe(false)
+  })
+
+  it('triggers wrongRetry on negative confirmation and allows re-entry', () => {
+    let turn = say('I want to deposit ₹500 in SBI.')
+    expect(turn.state.question).toBe('account')
+
+    // Provide account number
+    turn = say('account number is 1234567890', turn.state, ['sbi'])
+    expect(turn.state.question).toBe('confirmAccount')
+
+    // Reject it with vernacular "தவறு"
+    const rejected = say('தவறு', turn.state, ['sbi'])
+    expect(rejected.wrongRetry).toBe(true)
+    expect(rejected.state.draft.accountConfirmed).toBe(false)
+    expect(rejected.state.question).toBe('account')
+  })
+
+  it('supports voice-driven field edit dialogue at ready stage', () => {
+    let turn = say('I want to deposit ₹500 in SBI.')
+    // Skip optional fields to reach ready
+    turn = say('skip', turn.state, ['sbi']) // skip account
+    turn = say('skip', turn.state, ['sbi']) // skip name
+    turn = say('skip', turn.state, ['sbi']) // skip branch
+    turn = say('skip', turn.state, ['sbi']) // skip mobile
+    expect(turn.state.question).toBe('ready')
+
+    // User asks to change
+    const changeTurn = say('மாற்று', turn.state, ['sbi'])
+    expect(changeTurn.state.question).toBe('changeField')
+
+    // User names the field to change: "தொகை"
+    const pickAmount = say('தொகை', changeTurn.state, ['sbi'])
+    expect(pickAmount.state.question).toBe('amount')
+
+    // User enters new amount: 2000
+    const newAmount = say('2000', pickAmount.state, ['sbi'])
+    expect(newAmount.state.draft.amount).toBe(2000)
+  })
+
+  it('generates form when user says "generated" or "சரி" at ready', () => {
+    let turn = say('I want to deposit ₹500 in SBI.')
+    turn = say('skip', turn.state, ['sbi'])
+    turn = say('skip', turn.state, ['sbi'])
+    turn = say('skip', turn.state, ['sbi'])
+    turn = say('skip', turn.state, ['sbi'])
+    expect(turn.state.question).toBe('ready')
+
+    const generated = say('generated', turn.state, ['sbi'])
+    expect(generated.state.wantsPreview).toBe(true)
+  })
+
+  it('confirms mobile number with yes or no like account number', () => {
+    let turn = say('I want to withdraw ₹500 from SBI.')
+    turn = say('skip', turn.state, ['sbi']) // skip account
+    turn = say('skip', turn.state, ['sbi']) // skip name
+    turn = say('skip', turn.state, ['sbi']) // skip branch
+    expect(turn.state.question).toBe('mobile')
+
+    // User speaks mobile with spaces: "9047 257 564"
+    turn = say('9047 257 564', turn.state, ['sbi'])
+    expect(turn.state.question).toBe('confirmMobile')
+    expect(turn.state.pendingMobile).toBe('9047257564')
+
+    // Confirm with "yes"
+    turn = say('yes', turn.state, ['sbi'])
+    expect(turn.state.draft.mobile).toBe('9047257564')
+    expect(turn.state.draft.mobileConfirmed).toBe(true)
+    expect(turn.state.question).toBe('ready')
   })
 })
