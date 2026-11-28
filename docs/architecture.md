@@ -14,7 +14,7 @@ Three values stay separate:
 
 ## Voice
 
-`src/services/speech.ts` starts and stops the browser SpeechRecognition API, plays assistant questions with `speechSynthesis` in the interface language, and exposes `transcribeExternal` for a future provider. The UI does not contain microphone logic beyond calling this service. If recognition is missing, denied, or unclear, the person can type the same sentence.
+With an xAI key, `useMic` records a clip and `POST /api/transcribe` sends it to `grok-voice-transcribe-2.0` with no language lock, so Tamil and English can sit in one sentence. Grok 4.7 rewrites the next question into the selected interface language, and `/api/speak` plays it. Without a key, the browser SpeechRecognition API is the fallback and its language hint stays separate from the interface language. Typing still works either way. The key stays on the server.
 
 ## AI and intent
 

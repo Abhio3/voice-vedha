@@ -50,6 +50,30 @@ describe('tanglish withdrawal', () => {
     expect(telugu.state.draft.spokenLanguage).toBe('Telugu')
   })
 
+  it('accepts a confirmation and then opens the form', () => {
+    const heard = say('Hi, வாய்ஸ் வேதா. எனக்கு வந்துட்டு HDFC Bankல வந்து ஒரு 500 ரூபீஸ் வந்து விதவா பண்ணணும்.', freshState('2026-11-28'), ['hdfc'])
+    expect(heard.state.draft.bankId).toBe('hdfc')
+    expect(heard.state.draft.transactionType).toBe('cash_withdrawal')
+    expect(heard.state.draft.amount).toBe(500)
+    expect(heard.state.draft.amountConfirmed).toBe(true)
+    expect(heard.state.question).toBe('account')
+
+    let pending = say('I want to withdraw five hundred rupees from HDFC Bank.', freshState('2026-11-28'), ['hdfc'])
+    expect(pending.state.question).toBe('confirmAmount')
+    for (const reply of ['Yes, confirm.', 'Confirm five hundred rupees.', 'Five hundred rupees.', 'ஆமா, ஐநூறு ரூபா தான்.']) {
+      const confirmed = say(reply, pending.state, ['hdfc'])
+      expect(confirmed.state.draft.amount).toBe(500)
+      expect(confirmed.state.draft.amountConfirmed).toBe(true)
+      expect(confirmed.state.question).not.toBe('confirmAmount')
+      expect(confirmed.state.wantsPreview).toBe(true)
+    }
+    const ready = say('Generate form', pending.state, ['hdfc'], { generate: true })
+    expect(ready.state.wantsPreview).toBe(false)
+    const afterYes = say('Yes, confirm.', pending.state, ['hdfc'])
+    const preview = say('Generate form', afterYes.state, ['hdfc'], { generate: true })
+    expect(preview.state.wantsPreview).toBe(true)
+  })
+
   it('corrects the amount and will not invent an account', () => {
     let state = say('I want to withdraw ₹500 from SBI.').state
     state = say('Skip', state).state

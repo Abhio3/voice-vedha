@@ -40,7 +40,7 @@ const SPOKEN_UI: Record<string, string> = {
   te: 'te-IN',
 }
 
-export function speak(text: string, uiLanguage: string) {
+function browserSpeak(text: string, uiLanguage: string) {
   return new Promise<void>((resolve) => {
     if (typeof window === 'undefined' || !window.speechSynthesis) return resolve()
     const utterance = new SpeechSynthesisUtterance(text)
@@ -50,6 +50,11 @@ export function speak(text: string, uiLanguage: string) {
     window.speechSynthesis.cancel()
     window.speechSynthesis.speak(utterance)
   })
+}
+
+export async function speak(text: string, uiLanguage: string) {
+  stopSpeaking()
+  await browserSpeak(text, uiLanguage)
 }
 
 export function stopSpeaking() {
@@ -101,12 +106,68 @@ export function listen(handlers: {
   return { stop: () => rec.stop() }
 }
 
-/** External multilingual transcription. The server returns 501 until a provider is configured. */
-export async function transcribeExternal(audio: Blob) {
-  const body = new FormData()
-  body.append('audio', audio, 'speech.webm')
-  const res = await fetch('/api/transcribe', { method: 'POST', body })
-  if (!res.ok) throw new Error('speech-provider-unconfigured')
+let cloud: boolean | null = null
+
+export async function speechCloud() {
+  if (cloud != null) return cloud
+  try {
+    const res = await fetch('/api/health')
+    const body = (await res.json()) as { speechExternal?: boolean }
+    cloud = !!body.speechExternal
+  } catch {
+    cloud = false
+  }
+  return cloud
+}
+
+export function startRecording() {
+  let recorder: MediaRecorder
+  let stream: MediaStream
+  const chunks: Blob[] = []
+  const ready = navigator.mediaDevices.getUserMedia({ audio: true }).then((mic) => {
+    stream = mic
+    const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : ''
+    recorder = mime ? new MediaRecorder(mic, { mimeType: mime }) : new MediaRecorder(mic)
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) chunks.push(event.data)
+    }
+    recorder.start()
+  })
+  return {
+    async stop() {
+      await ready
+      return new Promise<Blob>((resolve) => {
+        recorder.onstop = () => {
+          stream.getTracks().forEach((track) => track.stop())
+          resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }))
+        }
+        if (recorder.state === 'inactive') {
+          stream.getTracks().forEach((track) => track.stop())
+          resolve(new Blob(chunks, { type: 'audio/webm' }))
+          return
+        }
+        recorder.stop()
+      })
+    },
+  }
+}
+
+export async function transcribeClip(audio: Blob) {
+  const encoded = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const value = String(reader.result || '')
+      resolve(value.slice(value.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(audio)
+  })
+  const res = await fetch('/api/transcribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ audio: encoded, mime: audio.type || 'audio/webm' }),
+  })
+  if (!res.ok) throw new Error('transcribe')
   const data = (await res.json()) as { text?: string }
-  return data.text ?? ''
+  return (data.text || '').trim()
 }

@@ -22,6 +22,7 @@ export const en = {
   processing: 'Working on that',
   speaking: 'Speaking',
   tap: 'Tap to speak.',
+  finish: 'Tap again when you finish.',
   stopped: 'Recording stopped.',
   denied: 'Microphone permission is off.',
   deniedHelp: 'Allow the microphone in your browser, or type instead.',

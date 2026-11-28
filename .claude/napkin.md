@@ -15,8 +15,8 @@
    Do instead: run the extractor test for "Enak vandhatta SBI account ₹500 withdraw pannanum." and click through that flow in the browser.
 
 ## Domain Behavior Guardrails
-1. **[2026-11-28] UI language is not the speech language**
-   Do instead: keep `uiLanguage`, spoken-language detection, and the recognizer tag as separate values. Never pass `i18n.language` into speech recognition.
+1. **[2026-11-28] UI language is not the spoken language**
+   Do instead: do not lock xAI transcription to English or to `i18n.language`. Phrase and speak the reply in the selected interface language. The no-key browser recognizer hint stays separate too.
 2. **[2026-11-28] Do not persist full account numbers or PAN**
    Do instead: keep full sensitive values in memory only. Save masks and scrubbed transcripts. Ask again when reopening a form.
 3. **[2026-11-28] Never collect PIN, OTP, password, or CVV**

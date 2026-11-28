@@ -22,11 +22,11 @@ export type Parsed = {
   date?: string
 }
 
-const WITHDRAW = /withdraw|cash\s*out|edukka|edukanum|edukkanum|எடுக்க|எடுத்து|निकाल|निकासी|काढ|తీయాలి|తీసుకోవాలి|తీయండి/i
+const WITHDRAW = /withdraw|withraw|cash\s*out|edukka|edukanum|edukkanum|எடுக்க|எடுத்து|விதவா|வித்ரா|விதரா|வித்ட்ரா|निकाल|निकासी|काढ|తీయాలి|తీసుకోవాలి|తీయండి/i
 const DEPOSIT = /deposit|pay\s*in|போடணும்|போடு|जमा|भरायच|డిపాజిట్|జమ/i
 const SECRET = /\b(pin|otp|cvv|password|passwd|பாஸ்வேர்டு|கடவுச்சொல்)\b|पासवर्ड|ओटीपी|पिन\b/i
 const SKIP = /skip|later|don'?t have|do not have|not with me|fill (it |that )?later|தெரியல|தெரியாது|இப்போ இல்ல|இப்போ இல்லை|पता नहीं|अभी नहीं|माहिती नाही|नाही आहे|తెలియదు|ఇప్పుడు లేదు|లేదు/i
-const YES = /^(yes|yeah|yep|ok|okay|sure|continue|correct|right|haan|ha|சரி|ஆமா|ஆம்|ஆமாம்|हाँ|हां|हो|ठीक|होय|అవును|సరే)[.!?\s]*$/i
+const YES = /^(yes|yeah|yep|ok|okay|sure|continue|correct|right|confirm|confirmed|haan|ha|சரி|ஆமா|ஆம்|ஆமாம்|हाँ|हां|हो|ठीक|होय|అవును|సరే)(?:\b[,.! ]+(?:confirm|confirmed|correct|right|sure|please))*[.!?\s]*$/i
 const NO = /^(no|nope|wrong|incorrect|இல்லை|இல்ல|வேண்டாம்|नहीं|नाही|కాదు)[.!?\s]*$/i
 const ALL = /all banks|all of them|all selected|எல்லா வங்கி|அனைத்து|सभी बैंक|सारे बैंक|सर्व बँक|అన్నీ/i
 const GENERATE = /^(generate|make the form|create the form|pdf)$|generate the form|படிவத்தை உருவாக்கு|फॉर्म बनाओ|फॉर्म तयार|ఫారం తయారు/i
@@ -77,7 +77,7 @@ function findBank(text: string, banks: Bank[]) {
 function money(text: string) {
   const match =
     text.match(/(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)/i) ||
-    text.match(/([\d,]+(?:\.\d{1,2})?)\s*(?:₹|rs\b|rupees|rupay|ரூபாய்|ரூபா|रुपये|रुपए|రూపాయలు|రూపాయి)/i) ||
+    text.match(/([\d,]+(?:\.\d{1,2})?)\s*(?:₹|rs\b|rupees?|rupay|ரூபாய்|ரூபா|ரூபீஸ்|ரூபீ|रुपये|रुपए|రూపాయలు|రూపాయి)/i) ||
     text.match(/(?:amount|தொகை|राशि|रक्कम|మొత్తం)\D{0,12}([\d,]{1,12})/i)
   if (!match) return
   const amount = Number(match[1].replace(/,/g, ''))

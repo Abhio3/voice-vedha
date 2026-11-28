@@ -1,56 +1,26 @@
 import { Mic } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { Bars, Screen } from '../components/Ui'
 import { useSession } from '../context/Session'
-import { ensureMicrophone, listen, speechInputSupported, type ListenPhase } from '../services/speech'
+import { useMic } from '../hooks/useMic'
 
 export function VoiceHome() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { selectedIds, setPending } = useSession()
-  const [phase, setPhase] = useState<ListenPhase>('idle')
-  const [live, setLive] = useState('')
   const [manual, setManual] = useState('')
-  const [showManual, setShowManual] = useState(false)
-  const stopRef = useRef<{ stop: () => void } | null>(null)
+  const mic = useMic((text, uncertain) => {
+    setPending({ id: crypto.randomUUID(), text, uncertain })
+    navigate('/talk')
+  })
+  const { phase, live, showManual, setShowManual } = mic
 
   if (!selectedIds.length) return <Navigate to="/banks" replace />
 
   async function onMic() {
-    if (phase === 'listening') {
-      stopRef.current?.stop()
-      setPhase('stopped')
-      return
-    }
-    if (!speechInputSupported()) {
-      setPhase('unavailable')
-      setShowManual(true)
-      return
-    }
-    try {
-      await ensureMicrophone()
-    } catch {
-      setPhase('denied')
-      setShowManual(true)
-      return
-    }
-    setLive('')
-    setPhase('listening')
-    stopRef.current = listen({
-      onPartial: setLive,
-      onFinal: (text, uncertain) => {
-        setPhase('processing')
-        setPending({ id: crypto.randomUUID(), text, uncertain })
-        navigate('/talk')
-      },
-      onError: (next) => {
-        setPhase(next)
-        setShowManual(true)
-      },
-      onEnd: () => setPhase((current) => (current === 'listening' ? 'stopped' : current)),
-    })
+    await mic.toggle()
   }
 
   function sendManual() {
@@ -87,6 +57,7 @@ export function VoiceHome() {
           <Mic className="h-16 w-16" strokeWidth={1.75} />
         </button>
         <p className="text-lg">{status || t('tap')}</p>
+        {phase === 'listening' ? <p className="text-muted">{t('finish')}</p> : null}
         {phase === 'listening' ? <Bars /> : null}
         {live ? <p className="max-w-xs text-muted">{live}</p> : null}
         {help ? <p className="max-w-xs text-muted">{help}</p> : null}

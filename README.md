@@ -56,7 +56,8 @@ See `.env.example`.
 
 | Name | Required | Purpose |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | No | Server-only cloud extraction. Never prefix with `VITE_`. |
+| `XAI_API_KEY` or `XAPI_KEY` | No | Server-only xAI key. Hearing, replies, and spoken answers. Never prefix with `VITE_`. |
+| `OPENAI_API_KEY` | No | Fallback extraction when no xAI key is set. |
 | `OPENAI_MODEL` | No | Defaults to `gpt-4o-mini`. |
 | `PORT` | No | Defaults to `8080` for `npm start`. |
 | `VITE_SPEECH_LANG` | No | Browser speech hint, default `en-IN`. Not the interface language. |
@@ -67,7 +68,7 @@ The built-in parser, the full seven-screen flow, manual typing, PDF download, an
 
 ## What needs credentials
 
-`OPENAI_API_KEY` improves messy sentences the built-in parser misses. Browser speech recognition uses the browser’s own service and may send audio to that vendor. There is no external transcription provider configured (`/api/transcribe` returns 501).
+With an xAI key, the microphone records a clip and `grok-voice-transcribe-2.0` writes it down, including a mix of Tamil and English. Grok 4.7 phrases the reply in the language selected on the welcome screen. The browser speaks that line, so playback is not an xAI charge. The recording is sent for that request and is not saved. Without a key, the browser’s own speech recognition is used and replies stay on the built-in phrases. The browser still speaks them.
 
 ## Testing
 
@@ -80,7 +81,7 @@ Covers the Tanglish withdrawal sentence, Hindi, Marathi, Telugu, skips, amount c
 ## Limitations
 
 - The PDF is a demo template, not a bank form and not submitted anywhere.
-- Browser speech recognition accepts one language hint. Mixed speech that the browser cannot transcribe can be typed.
+- Without an xAI key, browser speech recognition accepts one language hint. Mixed speech it cannot transcribe can be typed.
 - Amounts in words are exact for common amounts such as 500, 1,000, and 2,000. Other amounts use a simpler spelling.
 - Cash withdrawal and cash deposit only.
 - No PIN, OTP, password, or CVV. Full account numbers and PAN stay in memory for the open form and are masked in saved history.

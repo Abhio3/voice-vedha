@@ -179,7 +179,9 @@ export function step(
   } else if (asked === 'whichBank') {
     if (parsed.allBanks || parsed.bankId) answered = true
   } else if (asked === 'confirmAmount') {
-    if (parsed.yes) {
+    const same = parsed.amount == null || parsed.amount === prev.draft.amount
+    if ((parsed.yes && same) || (parsed.amount != null && parsed.amount === prev.draft.amount)) {
+      state.draft.amount = prev.draft.amount
       state.draft.amountConfirmed = true
       answered = true
     } else if (parsed.amount != null) answered = true
@@ -251,7 +253,8 @@ export function step(
   const selectedNow = addedBankId ? [...args.selectedBankIds, addedBankId] : args.selectedBankIds
   state.question = nextQuestion(state, selectedNow)
   const criticalReady = !!state.draft.transactionType && state.draft.amount != null && state.draft.amountConfirmed && formBankIds(state, selectedNow).length > 0
-  state.wantsPreview = state.question === 'ready' && criticalReady && (!!args.generate || parsed.generate || (asked === 'ready' && parsed.yes))
+  const justConfirmed = asked === 'confirmAmount' && state.draft.amountConfirmed
+  state.wantsPreview = (state.question === 'ready' && criticalReady && (!!args.generate || parsed.generate || (asked === 'ready' && parsed.yes))) || (justConfirmed && criticalReady)
   const ack = !prev.acked && !!state.draft.transactionType
   state.acked = prev.acked || ack
   return { state, understood: true, skippedNow, secretOnly: false, addedBankId, ack, secret: parsed.secret }

@@ -15,6 +15,23 @@ export async function aiConfigured() {
   return configured
 }
 
+export async function naturalize(text: string, language: string) {
+  if (!(await aiConfigured())) return text
+  try {
+    const res = await fetch('/api/reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, language }),
+    })
+    if (!res.ok) return text
+    const body = (await res.json()) as { text?: string }
+    const line = body.text?.trim()
+    return line || text
+  } catch {
+    return text
+  }
+}
+
 export async function understand(text: string, banks: Bank[], expecting?: string): Promise<Parsed> {
   const local = extractLocal(text, banks, expecting)
   const enough = !!(local.transactionType && local.amount != null && (local.bankId || local.allBanks))
@@ -27,12 +44,15 @@ export async function understand(text: string, banks: Bank[], expecting?: string
     })
     if (!res.ok) return local
     const remote = (await res.json()) as Partial<Parsed>
+    const remoteAmount = typeof remote.amount === 'number' ? remote.amount : undefined
+    const amount = local.amount ?? remoteAmount
+    const spokenDigits = remoteAmount != null && new RegExp(`(?<![\\d])${remoteAmount}(?![\\d])`).test(text.replace(/,/g, ''))
     return {
       ...local,
       bankId: local.bankId ?? remote.bankId,
       transactionType: local.transactionType ?? remote.transactionType,
-      amount: local.amount ?? (typeof remote.amount === 'number' ? remote.amount : undefined),
-      amountConfident: local.amount != null ? local.amountConfident : false,
+      amount,
+      amountConfident: local.amount != null ? local.amountConfident : spokenDigits,
       accountHolderName: local.accountHolderName ?? remote.accountHolderName,
       accountNumber: local.accountNumber ?? remote.accountNumber,
       branch: local.branch ?? remote.branch,

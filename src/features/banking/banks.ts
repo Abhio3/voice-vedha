@@ -2,7 +2,7 @@ export type Bank = { id: string; name: string; match: string[] }
 
 export const DEFAULT_BANKS: Bank[] = [
   { id: 'sbi', name: 'State Bank of India (SBI)', match: ['state bank of india', 'state bank', 'sbi', 'எஸ்பிஐ', 'एसबीआई', 'ఎస్బీఐ'] },
-  { id: 'hdfc', name: 'HDFC Bank', match: ['hdfc bank', 'hdfc', 'எச்டிஎஃப்சி', 'एचडीएफसी'] },
+  { id: 'hdfc', name: 'HDFC Bank', match: ['hdfc bank', 'hdfc', 'hdf', 'எச்டிஎஃப்சி', 'एचडीएफसी'] },
   { id: 'icici', name: 'ICICI Bank', match: ['icici bank', 'icici', 'ஐசிஐசிஐ', 'आईसीआईसीआई'] },
   { id: 'indian', name: 'Indian Bank', match: ['indian bank', 'இந்தியன் வங்கி'] },
   { id: 'canara', name: 'Canara Bank', match: ['canara bank', 'canara', 'கனரா'] },
