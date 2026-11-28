@@ -128,12 +128,12 @@ export function extractLocal(text: string, banks: Bank[], expecting?: string): P
   const name = cleaned.match(/(?:my name is|name is|i am|என் பெயர்|मेरा नाम|माझं नाव|నా పేరు)\s+([A-Za-z][A-Za-z .]{1,40})/i)?.[1]?.trim()
   const branch = cleaned.match(/(?:branch(?:\s*name)?(?:\s*is)?|கிளை|शाखा|శాఖ)\s+([A-Za-z][A-Za-z .]{1,40})/i)?.[1]?.trim()
   const compactDigits = cleaned.replace(/[\s-]/g, '')
-  let mobile = cleaned.match(/(?:mobile|phone|contact|அலைபேசி|செல்|மொபைல்|फोन|मोबाईल|ఫోన్)\D{0,12}(\d{10})/i)?.[1]
-  if (!mobile) mobile = compactDigits.match(/(?:mobile|phone|contact|அலைபேசி|செல்|மொபைல்|फोन|मोबाईल|ఫోన్)\D{0,12}(\d{10})/i)?.[1]
+  let mobile = cleaned.match(/(?:mobile|phone|contact|அலைபேசி|செல்|மொபைல்|फोन|मोबाईल|ఫోన్)\D{0,12}(\d{7,15})/i)?.[1]
+  if (!mobile) mobile = compactDigits.match(/(?:mobile|phone|contact|அலைபேசி|செல்|மொபைல்|फोन|मोबाईल|ఫోన్)\D{0,12}(\d{7,15})/i)?.[1]
   if (!mobile && (expecting === 'mobile' || expecting === 'confirmMobile')) {
-    const ten = compactDigits.match(/\b(\d{10})\b/)?.[1]
-    if (ten) mobile = ten
-    else if (/^\d{10}$/.test(compactDigits)) mobile = compactDigits
+    const digits = compactDigits.match(/\b(\d{7,15})\b/)?.[1]
+    if (digits) mobile = digits
+    else if (/^\d{7,15}$/.test(compactDigits)) mobile = compactDigits
   }
 
   const polaritySkip = SKIP.test(cleaned)

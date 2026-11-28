@@ -1,4 +1,4 @@
-import { Calculator, Mic } from 'lucide-react'
+import { AlertCircle, Calculator, Mic } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router-dom'
@@ -44,7 +44,7 @@ export function Conversation() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const session = useSession()
-  const { selectedIds, banks, form, setForm, pending, setPending, addCustom, speechSpeed, setSpeechSpeed } = session
+  const { selectedIds, banks, form, setForm, pending, setPending, addCustom, speechSpeed, setSpeechSpeed, resetForm } = session
   const formRef = useRef(form)
   const idsRef = useRef(selectedIds)
   const banksRef = useRef(banks)
@@ -55,8 +55,33 @@ export function Conversation() {
   const [manual, setManual] = useState('')
   const [showKeypad, setShowKeypad] = useState(false)
   const [keypadInput, setKeypadInput] = useState('')
+  const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const showExitConfirmRef = useRef(false)
+  showExitConfirmRef.current = showExitConfirm
   const scroller = useRef<HTMLDivElement>(null)
-  const mic = useMic((text, uncertain) => submit(text, uncertain), i18n.language)
+  const bottomRef = useRef<HTMLDivElement>(null)
+
+  function confirmExit() {
+    stopSpeaking()
+    setSpeaking(false)
+    setShowExitConfirm(false)
+    resetForm()
+    navigate('/speak')
+  }
+
+  const mic = useMic((text, uncertain) => {
+    if (showExitConfirmRef.current) {
+      if (/yes|leave|exit|quit|back|ஆம்|சரி|வெளியேறு|हाँ|निकलो|होय|बाहेर|అవును|నిష్క్రమించు/i.test(text)) {
+        confirmExit()
+        return
+      }
+      if (/no|cancel|stay|தொடரவும்|இல்லை|नहीं|रद्द|नाही|వద్దు|రద్దు/i.test(text)) {
+        setShowExitConfirm(false)
+        return
+      }
+    }
+    void submit(text, uncertain)
+  }, i18n.language)
   const { phase, showManual, setShowManual } = mic
 
   async function submit(text: string, uncertain = false, mode?: 'skip' | 'generate') {
@@ -133,12 +158,25 @@ export function Conversation() {
   }, [pending])
 
   useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
-  }, [form.messages, phase])
+    const scrollToBottom = () => {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+      if (scroller.current) {
+        scroller.current.scrollTop = scroller.current.scrollHeight
+      }
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
+    }
+    scrollToBottom()
+    const t1 = setTimeout(scrollToBottom, 60)
+    const t2 = setTimeout(scrollToBottom, 200)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
+  }, [form.messages, speaking, phase, showKeypad, form.engine.question])
 
   useEffect(() => {
     // Keep keypad closed by default; user explicitly clicks the button to open it
-    if (!['amount', 'confirmAmount', 'account', 'confirmAccount'].includes(form.engine.question)) {
+    if (!['amount', 'confirmAmount', 'account', 'confirmAccount', 'mobile', 'confirmMobile'].includes(form.engine.question)) {
       setShowKeypad(false)
     }
   }, [form.engine.question])
@@ -318,7 +356,7 @@ export function Conversation() {
       }
     >
       <AppHeader
-        backTo="/speak"
+        onBack={() => setShowExitConfirm(true)}
         showSpeed={true}
         speed={speechSpeed}
         onSpeedToggle={() => setSpeechSpeed(speechSpeed === 0.8 ? 1.0 : 0.8)}
@@ -341,7 +379,42 @@ export function Conversation() {
             {message.text}
           </p>
         ))}
+        <div ref={bottomRef} className="h-4 shrink-0" />
       </div>
+
+      {showExitConfirm ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-line text-ink animate-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="grid h-10 w-10 place-items-center rounded-2xl bg-amber-50 border border-amber-200 shrink-0">
+                <AlertCircle className="h-6 w-6 text-amber-600" />
+              </div>
+              <h3 className="font-extrabold text-lg text-ink">
+                {(UI_STRINGS.exitTitle as Record<string, string>)[currentLang] ?? UI_STRINGS.exitTitle.en}
+              </h3>
+            </div>
+            <p className="text-sm font-medium text-slate-600 leading-relaxed mb-6">
+              {(UI_STRINGS.exitMessage as Record<string, string>)[currentLang] ?? UI_STRINGS.exitMessage.en}
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowExitConfirm(false)}
+                className="flex-1 h-12 rounded-2xl border border-line bg-slate-100 font-bold text-sm text-slate-700 hover:bg-slate-200 active:scale-98 transition-all"
+              >
+                {(UI_STRINGS.exitCancel as Record<string, string>)[currentLang] ?? UI_STRINGS.exitCancel.en}
+              </button>
+              <button
+                type="button"
+                onClick={confirmExit}
+                className="flex-1 h-12 rounded-2xl bg-danger font-bold text-sm text-white shadow-md active:scale-98 hover:bg-red-700 transition-all"
+              >
+                {(UI_STRINGS.exitConfirm as Record<string, string>)[currentLang] ?? UI_STRINGS.exitConfirm.en}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </Screen>
   )
 }

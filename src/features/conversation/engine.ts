@@ -237,7 +237,7 @@ export function step(
       state.pendingMobile = undefined
       answered = true
       wrongRetry = true
-    } else if (parsed.mobile || /^\d{10}$/.test(mobClean)) {
+    } else if (parsed.mobile || /^\d{7,15}$/.test(mobClean)) {
       state.pendingMobile = parsed.mobile || mobClean
       answered = true
     }
@@ -266,7 +266,7 @@ export function step(
       }
     } else if (asked === 'mobile') {
       const mobClean = text.replace(/[\s-]/g, '')
-      const mob = parsed.mobile || (/^\d{10}$/.test(mobClean) ? mobClean : undefined)
+      const mob = parsed.mobile || (/^\d{7,15}$/.test(mobClean) ? mobClean : undefined)
       if (mob) {
         state.pendingMobile = mob
         state.draft.mobileConfirmed = false

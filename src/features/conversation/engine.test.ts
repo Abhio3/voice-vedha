@@ -236,4 +236,23 @@ describe('voice operation matches', () => {
     expect(turn.state.draft.mobileConfirmed).toBe(true)
     expect(turn.state.question).toBe('ready')
   })
+
+  it('handles 9-digit mobile number like 860868289 and confirms with yes', () => {
+    let turn = say('I want to withdraw ₹500 from SBI.')
+    turn = say('skip', turn.state, ['sbi'])
+    turn = say('skip', turn.state, ['sbi'])
+    turn = say('skip', turn.state, ['sbi'])
+    expect(turn.state.question).toBe('mobile')
+
+    // User speaks 9 digits: "860868289"
+    turn = say('860868289', turn.state, ['sbi'])
+    expect(turn.state.question).toBe('confirmMobile')
+    expect(turn.state.pendingMobile).toBe('860868289')
+
+    // User confirms with "yes"
+    turn = say('yes', turn.state, ['sbi'])
+    expect(turn.state.draft.mobile).toBe('860868289')
+    expect(turn.state.draft.mobileConfirmed).toBe(true)
+    expect(turn.state.question).toBe('ready')
+  })
 })
