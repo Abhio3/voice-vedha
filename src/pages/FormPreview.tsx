@@ -1,5 +1,5 @@
-import { Download, Edit3, FileText, Printer, RotateCcw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Check, Download, Edit3, FileText, Printer, RotateCcw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { AppHeader, Screen } from '../components/Ui'
@@ -34,12 +34,41 @@ export function FormPreview() {
   const { banks, selectedIds, form, setForm, resetForm } = useSession()
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
+  const editSectionRef = useRef<HTMLDivElement>(null)
+  const firstInputRef = useRef<HTMLInputElement>(null)
   const draft = form.engine.draft
   const bankIds = formBankIds(form.engine, selectedIds)
 
   useEffect(() => {
     stopSpeaking()
   }, [])
+
+  function openEdit() {
+    setEditing(true)
+    setTimeout(() => {
+      if (editSectionRef.current) {
+        editSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        firstInputRef.current?.focus()
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+    }, 60)
+  }
+
+  function saveEdit() {
+    setEditing(false)
+    setTimeout(() => {
+      document.getElementById('print-root')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 60)
+  }
+
+  function toggleEditing() {
+    if (editing) {
+      saveEdit()
+    } else {
+      openEdit()
+    }
+  }
 
   if (!selectedIds.length) return <Navigate to="/banks" replace />
 
@@ -142,10 +171,14 @@ export function FormPreview() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setEditing((open) => !open)}
-              className="flex-1 flex items-center justify-center gap-1.5 h-10 rounded-xl border border-line bg-white text-xs font-bold text-ink shadow-2xs hover:bg-slate-50 active:scale-98 transition-all"
+              onClick={toggleEditing}
+              className={`flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl border text-xs font-bold shadow-2xs active:scale-98 transition-all ${
+                editing
+                  ? 'bg-royal text-white border-royal shadow-sm ring-2 ring-blue-300'
+                  : 'border-line bg-white text-ink hover:bg-slate-50'
+              }`}
             >
-              <Edit3 className="h-3.5 w-3.5 text-royal" />
+              {editing ? <Check className="h-4 w-4" /> : <Edit3 className="h-3.5 w-3.5 text-royal" />}
               <span>{editing ? t('done') : t('edit')}</span>
             </button>
             <button
@@ -154,7 +187,7 @@ export function FormPreview() {
                 resetForm()
                 navigate('/speak')
               }}
-              className="flex-1 flex items-center justify-center gap-1.5 h-10 rounded-xl border border-line bg-white text-xs font-bold text-ink shadow-2xs hover:bg-slate-50 active:scale-98 transition-all"
+              className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl border border-line bg-white text-xs font-bold text-ink shadow-2xs hover:bg-slate-50 active:scale-98 transition-all"
             >
               <RotateCcw className="h-3.5 w-3.5 text-royal" />
               <span>{t('startAnother')}</span>
@@ -165,7 +198,7 @@ export function FormPreview() {
     >
       <div className="no-print">
         <div className="flex items-center justify-between">
-          <AppHeader backTo="/talk" />
+          <AppHeader backTo="/talk" showHome={false} />
           <button
             type="button"
             onClick={() => window.print()}
@@ -198,31 +231,79 @@ export function FormPreview() {
       </div>
 
       {editing ? (
-        <div className="no-print mt-3 mb-3 grid gap-2.5 rounded-2xl border border-line bg-soft/50 p-3 text-xs">
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.amount')}
-            <input value={draft.amount ?? ''} onChange={(event) => update({ amount: Number(event.target.value) || undefined, amountConfirmed: !!Number(event.target.value) })} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" inputMode="decimal" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.name')}
-            <input value={draft.accountHolderName ?? ''} placeholder={t('ph.name')} onChange={(event) => update({ accountHolderName: event.target.value }, 'name')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.account')}
-            <input value={draft.accountNumber ?? ''} placeholder={t('ph.account')} onChange={(event) => update({ accountNumber: event.target.value, accountConfirmed: !!event.target.value }, 'account')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.branch')}
-            <input value={draft.branch ?? ''} placeholder={t('ph.branch')} onChange={(event) => update({ branch: event.target.value }, 'branch')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.mobile')}
-            <input value={draft.mobile ?? ''} placeholder={t('ph.mobile')} onChange={(event) => update({ mobile: event.target.value }, 'mobile')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.pan')}
-            <input value={draft.pan ?? ''} placeholder={t('ph.pan')} onChange={(event) => update({ pan: event.target.value.toUpperCase() }, 'pan')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
+        <div
+          ref={editSectionRef}
+          className="no-print mt-3 mb-4 rounded-3xl border-2 border-royal/40 bg-blue-50/60 p-4 shadow-md animate-in fade-in slide-in-from-top-4 duration-200"
+        >
+          <div className="flex items-center gap-2 pb-2.5 mb-3 border-b border-blue-200/80 font-bold text-sm text-royal">
+            <Edit3 className="h-4 w-4" />
+            <span>{t('edit')}</span>
+          </div>
+
+          <div className="grid gap-2.5 text-xs">
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.amount')}
+              <input
+                ref={firstInputRef}
+                value={draft.amount ?? ''}
+                onChange={(event) =>
+                  update({
+                    amount: Number(event.target.value) || undefined,
+                    amountConfirmed: !!Number(event.target.value),
+                  })
+                }
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+                inputMode="decimal"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.name')}
+              <input
+                value={draft.accountHolderName ?? ''}
+                placeholder={t('ph.name')}
+                onChange={(event) => update({ accountHolderName: event.target.value }, 'name')}
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.account')}
+              <input
+                value={draft.accountNumber ?? ''}
+                placeholder={t('ph.account')}
+                onChange={(event) =>
+                  update({ accountNumber: event.target.value, accountConfirmed: !!event.target.value }, 'account')
+                }
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.branch')}
+              <input
+                value={draft.branch ?? ''}
+                placeholder={t('ph.branch')}
+                onChange={(event) => update({ branch: event.target.value }, 'branch')}
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.mobile')}
+              <input
+                value={draft.mobile ?? ''}
+                placeholder={t('ph.mobile')}
+                onChange={(event) => update({ mobile: event.target.value }, 'mobile')}
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.pan')}
+              <input
+                value={draft.pan ?? ''}
+                placeholder={t('ph.pan')}
+                onChange={(event) => update({ pan: event.target.value.toUpperCase() }, 'pan')}
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+          </div>
         </div>
       ) : null}
 

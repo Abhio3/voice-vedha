@@ -2,6 +2,7 @@ import { ArrowLeft, Check, Delete, Globe, Home, Mic, Volume2, X } from 'lucide-r
 import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { UI_STRINGS } from '../features/conversation/uiTranslations'
 import { formatSpeed, SPEED_OPTIONS } from '../services/speech'
 
 export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
@@ -196,70 +197,94 @@ export function AppHeader({
       ) : null}
 
       {/* Playback Speed Switcher Modal */}
-      {openSpeed ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-200"
-          onClick={() => setOpenSpeed(false)}
-        >
-          <div
-            className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl border border-line animate-in slide-in-from-bottom-6 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-line">
-              <div className="flex items-center gap-2">
-                <Volume2 className="h-5 w-5 text-royal" />
-                <h3 className="font-bold text-lg text-ink">Playback Speed</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpenSpeed(false)}
-                className="grid h-8 w-8 place-items-center rounded-full bg-soft text-muted hover:text-ink active:scale-95"
-                aria-label="Close"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-muted mt-2 mb-3">
-              Select speaking speed for voice assistance:
-            </p>
-
-            <div className="grid gap-2">
-              {SPEED_OPTIONS.map((opt) => {
-                const isSelected = Math.abs(speed - opt.value) < 0.01
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      if (onSpeedSelect) {
-                        onSpeedSelect(opt.value)
-                      } else if (onSpeedToggle) {
-                        onSpeedToggle()
-                      }
-                      setOpenSpeed(false)
-                    }}
-                    className={`flex items-center justify-between rounded-2xl px-4 py-3 text-left transition-all border active:scale-98 ${
-                      isSelected
-                        ? 'bg-blue-50/80 border-royal text-royal font-bold ring-1 ring-royal'
-                        : 'bg-soft/40 border-line/60 text-ink hover:bg-soft'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-base font-bold">{opt.label}</span>
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                        {opt.tag}
-                      </span>
-                    </div>
-                    {isSelected ? <Check className="h-5 w-5 text-royal" /> : null}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <SpeedModal
+        isOpen={openSpeed}
+        onClose={() => setOpenSpeed(false)}
+        currentSpeed={speed}
+        onSelect={(val) => {
+          if (onSpeedSelect) onSpeedSelect(val)
+          else if (onSpeedToggle) onSpeedToggle()
+        }}
+        currentLang={currentLang}
+      />
     </>
+  )
+}
+
+export function SpeedModal({
+  isOpen,
+  onClose,
+  currentSpeed,
+  onSelect,
+  currentLang = 'en',
+}: {
+  isOpen: boolean
+  onClose: () => void
+  currentSpeed: number
+  onSelect: (speed: number) => void
+  currentLang?: string
+}) {
+  if (!isOpen) return null
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-200"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl border border-line animate-in slide-in-from-bottom-6 duration-200"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-line">
+          <div className="flex items-center gap-2">
+            <Volume2 className="h-5 w-5 text-royal" />
+            <h3 className="font-bold text-lg text-ink">
+              {(UI_STRINGS.playbackSpeed as Record<string, string>)[currentLang] ?? 'Playback Speed'}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid h-8 w-8 place-items-center rounded-full bg-soft text-muted hover:text-ink active:scale-95"
+            aria-label="Close"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <p className="text-xs text-muted mt-2 mb-3">
+          {(UI_STRINGS.chooseSpeedSub as Record<string, string>)[currentLang] ?? 'Choose preferred voice speaking speed:'}
+        </p>
+
+        <div className="grid gap-2">
+          {SPEED_OPTIONS.map((opt) => {
+            const isSelected = Math.abs(currentSpeed - opt.value) < 0.01
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  onSelect(opt.value)
+                  onClose()
+                }}
+                className={`flex items-center justify-between rounded-2xl px-4 py-3 text-left transition-all border active:scale-98 ${
+                  isSelected
+                    ? 'bg-blue-50/80 border-royal text-royal font-bold ring-1 ring-royal'
+                    : 'bg-soft/40 border-line/60 text-ink hover:bg-soft'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="text-base font-bold">{opt.label}</span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    {opt.tag}
+                  </span>
+                </div>
+                {isSelected ? <Check className="h-5 w-5 text-royal" /> : null}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
   )
 }
 

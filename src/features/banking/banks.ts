@@ -13,6 +13,9 @@ export const DEFAULT_BANKS: Bank[] = [
       'எஸ்பிஐ',
       'ஸ்டேட் வங்கி',
       'ஸ்டேட் பாங்க்',
+      'ஸ்டேட் பேங்க்',
+      'பாரத ஸ்டேட் வங்கி',
+      'பாரத ஸ்டேட் பேங்க்',
       'एसबीआई',
       'स्टेट बैंक',
       'स्टेट बँक',
@@ -219,7 +222,7 @@ export function matchBankFromSpeech(text: string, banks: Bank[]): Bank | null {
   if (!clean || clean.length < 2) return null
 
   // Generic words that should not trigger a match alone
-  const genericWords = new Set(['bank', 'வங்கி', 'பாங்க்', 'बँक', 'बैंक', 'బ్యాంక్', 'the', 'of', 'and'])
+  const genericWords = new Set(['bank', 'வங்கி', 'பாங்க்', 'பேங்க்', 'बँक', 'बैंक', 'బ్యాంక్', 'the', 'of', 'and'])
   if (genericWords.has(clean)) return null
 
   // 1. Direct code or id match

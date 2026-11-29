@@ -194,13 +194,18 @@ export async function speak(text: string, uiLanguage: string, rate = 1.0) {
   const controller = new AbortController()
   activeAbortController = controller
 
-  // 1. If backend has cloud/indic audio configured, play high-fidelity studio voice
+  // 1. If backend has cloud/indic audio configured, play high-fidelity studio voice (fast 1200ms timeout prevents lag)
   try {
+    const timeoutSignal = AbortSignal.timeout(1200)
+    const signal = typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([controller.signal, timeoutSignal])
+      : controller.signal
+
     const res = await fetch('/api/speak', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, language: uiLanguage }),
-      signal: controller.signal,
+      body: JSON.stringify({ text, language: uiLanguage, lang: uiLanguage, rate }),
+      signal,
     })
     if (res.ok) {
       const blob = await res.blob()
@@ -247,7 +252,7 @@ export async function speak(text: string, uiLanguage: string, rate = 1.0) {
       }
     }
   } catch (err: unknown) {
-    if (err instanceof Error && err.name === 'AbortError') {
+    if (controller.signal.aborted) {
       return
     }
   }

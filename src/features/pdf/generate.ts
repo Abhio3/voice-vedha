@@ -203,10 +203,11 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
   const slipW = 511
   const innerX = 54
   const innerW = 487
+  const innerRight = innerX + innerW
 
   if (isDeposit) {
     // =========================================================================
-    // CASH DEPOSIT SLIP (Faithful to Central Bank of India Sample - Image 3)
+    // CASH DEPOSIT SLIP (Faithful to Bank Pay-In Slip)
     // =========================================================================
     const slipTop = 792
     const slipBottom = 265
@@ -219,15 +220,26 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
       fill: white,
     })
 
-    // 1. Header (y = 745 to 792)
-    // Top-left: For Cash Deposit
-    draw(bText(CHALLAN_STRINGS.forCashDeposit, lang), innerX, 775, 8.5, darkInk)
-    draw(bank, innerX, 755, 16, darkInk)
+    // 1. Slip Bank Header & Title (y = 720 to 792)
+    draw(bank, innerX, 770, 15, darkInk)
+    draw('CASH DEPOSIT (PAY-IN SLIP)', innerX, 756, 8, muted)
 
-    // Top-right: Date & Voucher
+    const badgeW = 90
+    const badgeH = 16
+    rect(innerRight - badgeW, 766, badgeW, badgeH, { border: borderLight, borderWidth: 0.8, fill: white })
+    drawCenter('PAY-IN SLIP', innerRight - badgeW / 2, 771, 7, darkInk)
+
+    // Challan Title Banner
+    rect(slipX, 720, slipW, 20, { fill: darkInk })
+    drawCenter(CHALLAN_STRINGS.depositTitle.en, slipX + slipW / 2, 726, 8, white)
+
+    // 2. Branch & Date Row (y = 684 to 720)
+    draw(`${bText(CHALLAN_STRINGS.branch, lang)}:`, innerX, 698, 8, muted)
+    draw(branchVal, innerX + 70, 698, 9, darkInk)
+
     const dateLabel = `${bText(CHALLAN_STRINGS.date, lang)}:`
-    draw(dateLabel, 356, 775, 8.5, darkInk)
-    const dateStart = 426
+    drawRight(dateLabel, innerRight - 128, 698, 8, muted)
+    const dateStart = innerRight - 120
     const boxW = 12
     const boxH = 15
     for (let i = 0; i < 8; i++) {
@@ -235,73 +247,61 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
       if (i >= 2) offset += 3
       if (i >= 4) offset += 3
       const bx = dateStart + offset
-      rect(bx, 768, boxW, boxH, { border: borderDark, borderWidth: 0.8, fill: white })
-      drawCenter(dateDigits[i] || '', bx + boxW / 2, 772, 8.5, darkInk)
+      rect(bx, 692, boxW, boxH, { border: borderDark, borderWidth: 0.8, fill: white })
+      drawCenter(dateDigits[i] || '', bx + boxW / 2, 696, 8.5, darkInk)
     }
 
-    draw(`${bText(CHALLAN_STRINGS.voucherNo, lang)}:`, 356, 753, 7.5, muted)
-    const vStart = 426
-    for (let i = 0; i < 4; i++) {
-      const bx = vStart + i * 16
-      rect(bx, 749, 14, 12, { border: borderLight, borderWidth: 0.6, fill: white })
-    }
+    line(slipX, 684, slipX + slipW, 684, borderDark, 1)
 
-    line(slipX, 742, slipX + slipW, 742, borderDark, 1)
-
-    // 2. Branch Name Row (y = 722 to 742)
-    draw(`${bText(CHALLAN_STRINGS.cashDepositedIn, lang)}:`, innerX, 728, 8, muted)
-    draw(branchVal, 240, 728, 9, darkInk)
-    line(innerX, 723, innerX + innerW, 723, borderSoft, 0.8)
-
-    // 3. Credit Account Number Row (y = 680 to 722)
-    // Single-line 14-box grid across top
-    draw(`${bText(CHALLAN_STRINGS.accountNo, lang)}:`, innerX, 706, 8, darkInk)
-    draw('[X] SB   [ ] CA   [ ] OD   [ ] CC   [ ] D Loan', 345, 706, 7.5, muted)
+    // 3. Account Number Boxed Grid (y = 640 to 684)
+    draw(bText(CHALLAN_STRINGS.accountNo, lang), innerX, 668, 8, darkInk)
+    drawRight('[X] SB   [ ] CA   [ ] OD   [ ] CC', innerRight, 668, 7.5, muted)
 
     const accBoxW = 18
-    const accBoxH = 16
-    const accGap = 2
+    const accBoxH = 17
+    const accGap = 3
     for (let i = 0; i < 14; i++) {
       const bx = innerX + i * (accBoxW + accGap)
-      rect(bx, 686, accBoxW, accBoxH, { border: borderDark, borderWidth: 0.8, fill: bgCell })
+      rect(bx, 646, accBoxW, accBoxH, { border: borderDark, borderWidth: 0.8, fill: bgCell })
       const digit = accDigits[i]?.trim() || ''
-      if (digit) drawCenter(digit, bx + accBoxW / 2, 690, 8.5, darkInk)
+      if (digit) drawCenter(digit, bx + accBoxW / 2, 650, 8.5, darkInk)
     }
 
-    line(slipX, 678, slipX + slipW, 678, borderDark, 1)
+    line(slipX, 638, slipX + slipW, 638, borderDark, 1)
 
-    // 4. Middle Section: Left Details (~285pt) & Right Denomination Table (~202pt)
-    const midTop = 678
+    // 4. Middle Section: Left Details & Right Denomination Table (y = 338 to 638)
+    const midTop = 638
     const midBottom = 338
-    const splitX = 337
+    const splitX = 310
 
     line(splitX, midTop, splitX, midBottom, borderDark, 1)
 
-    // --- Left Column Details (matching Image 3) ---
-    // Paid into credit of
-    draw(`${bText(CHALLAN_STRINGS.paidToCreditOf, lang)}:`, innerX, 662, 7.5, muted)
-    draw(holderVal, innerX, 646, 9.5, darkInk)
-    line(innerX, 640, splitX - 10, 640, borderSoft, 0.6)
+    // --- Left Column Details ---
+    draw(`${bText(CHALLAN_STRINGS.paidToCreditOf, lang)}:`, innerX, 622, 7.5, muted)
+    draw(holderVal, innerX, 608, 9, darkInk)
+    line(innerX, 602, splitX - 10, 602, borderSoft, 0.6)
 
-    // Mobile Number
-    draw(`${bText(CHALLAN_STRINGS.mobile, lang)}:`, innerX, 622, 7.5, muted)
-    rect(innerX, 604, 150, 16, { border: borderLight, borderWidth: 0.8, fill: white })
-    draw(mobileVal, innerX + 8, 608, 9, darkInk)
+    draw(`${bText(CHALLAN_STRINGS.mobile, lang)}:`, innerX, 586, 7.5, muted)
+    draw(mobileVal, innerX, 572, 9, darkInk)
+    line(innerX, 566, splitX - 10, 566, borderSoft, 0.6)
 
-    // PAN Notice
-    draw(`${bText(CHALLAN_STRINGS.panNotice, lang)}:`, innerX, 584, 7, muted)
-    draw(panVal, innerX, 570, 8.5, darkInk)
-    line(innerX, 564, splitX - 10, 564, borderSoft, 0.6)
+    draw(`${bText(CHALLAN_STRINGS.pan, lang)}:`, innerX, 550, 7, muted)
+    draw(panVal, innerX, 536, 8.5, darkInk)
+    line(innerX, 530, splitX - 10, 530, borderSoft, 0.6)
 
-    // Total Amount (In Words) - clean black/slate text with underline, NO green box!
-    draw(`${bText(CHALLAN_STRINGS.totalAmountWords, lang)}:`, innerX, 538, 8, darkInk)
-    draw(wordsVal, innerX, 518, 9.5, darkInk)
-    line(innerX, 512, splitX - 10, 512, borderDark, 0.8)
+    draw(`${bText(CHALLAN_STRINGS.totalAmountWords, lang)}:`, innerX, 510, 7.5, muted)
+    draw(`${wordsVal} Only`, innerX, 492, 9, darkInk)
+    line(innerX, 484, splitX - 10, 484, borderSoft, 0.6)
 
-    // --- Right Column: Denomination Table (matching Image 3) ---
-    const tColX = [splitX, splitX + 62, splitX + 104, splitX + 172, slipX + slipW]
+    // Signature box in left column
+    rect(innerX, 350, splitX - innerX - 10, 60, { border: borderDark, borderWidth: 0.8, fill: white })
+    drawCenter(bText(CHALLAN_STRINGS.signHere, lang), innerX + (splitX - innerX - 10) / 2, 394, 7, lightGreyText)
+    line(innerX + 15, 376, splitX - 25, 376, borderDark, 0.8)
+    drawCenter(bText(CHALLAN_STRINGS.depositedBy, lang), innerX + (splitX - innerX - 10) / 2, 362, 7, darkInk)
 
-    // Table Header
+    // --- Right Column: Denomination Breakdown Table ---
+    const tColX = [splitX, splitX + 54, splitX + 96, splitX + 158, slipX + slipW]
+
     rect(splitX, midTop - 18, slipX + slipW - splitX, 18, { fill: bgHeader })
     line(splitX, midTop - 18, slipX + slipW, midTop - 18, borderLight, 1)
     line(tColX[1], midTop, tColX[1], midBottom, borderLight, 0.8)
@@ -310,7 +310,7 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
 
     drawCenter('Denomin.', (tColX[0] + tColX[1]) / 2, midTop - 13, 7, darkInk)
     drawCenter('Pieces', (tColX[1] + tColX[2]) / 2, midTop - 13, 7, darkInk)
-    drawRight('Rs.', tColX[3] - 6, midTop - 13, 7, darkInk)
+    drawRight('Rs. (₹)', tColX[3] - 6, midTop - 13, 7, darkInk)
     drawCenter('Ps.', (tColX[3] + tColX[4]) / 2, midTop - 13, 7, darkInk)
 
     let tableY = midTop - 18
@@ -319,7 +319,7 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
     for (const row of denoms.rows) {
       tableY -= rowH
       line(splitX, tableY, slipX + slipW, tableY, borderSoft, 0.6)
-      draw(String(row.val), tColX[0] + 8, tableY + 4, 7.5, darkInk)
+      draw(`₹ ${row.val}`, tColX[0] + 6, tableY + 4, 7.5, darkInk)
       drawCenter(row.count > 0 ? String(row.count) : '—', (tColX[1] + tColX[2]) / 2, tableY + 4, 7.5, darkInk)
       drawRight(row.total > 0 ? row.total.toLocaleString('en-IN') : '—', tColX[3] - 6, tableY + 4, 7.5, darkInk)
       drawCenter('00', (tColX[3] + tColX[4]) / 2, tableY + 4, 7, lightGreyText)
@@ -333,7 +333,7 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
     drawRight(denoms.coins > 0 ? String(denoms.coins) : '—', tColX[3] - 6, tableY + 4, 7.5, darkInk)
     drawCenter('00', (tColX[3] + tColX[4]) / 2, tableY + 4, 7, lightGreyText)
 
-    // Total Rs. row at the bottom of the table (matching Image 3)
+    // Total Rs. row
     tableY -= 20
     rect(splitX, tableY, slipX + slipW - splitX, 20, { fill: bgHeader })
     line(splitX, tableY + 20, slipX + slipW, tableY + 20, borderDark, 1.2)
@@ -344,46 +344,35 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
     drawRight(`₹ ${amountFormatted}`, tColX[3] - 4, tableY + 6, 8.5, darkInk)
     drawCenter('00', (tColX[3] + tColX[4]) / 2, tableY + 6, 7.5, darkInk)
 
-    // 5. Bottom Footer Row (matching Image 3)
+    // 5. Bottom Footer Row (y = 265 to 338)
     line(slipX, midBottom, slipX + slipW, midBottom, borderDark, 1)
 
-    const footW = [90, 90, 100, 100, 131]
+    const footW = [120, 130, 130, 131]
     let curFootX = slipX
 
-    // Cell 1: Queue No.
     rect(curFootX, slipBottom, footW[0], midBottom - slipBottom, { border: borderLight, borderWidth: 0.6 })
     drawCenter('Queue / Scroll No.', curFootX + footW[0] / 2, midBottom - 18, 6.5, muted)
     curFootX += footW[0]
 
-    // Cell 2: Journal No.
     rect(curFootX, slipBottom, footW[1], midBottom - slipBottom, { border: borderLight, borderWidth: 0.6 })
     drawCenter('Journal / Trans No.', curFootX + footW[1] / 2, midBottom - 18, 6.5, muted)
     curFootX += footW[1]
 
-    // Cell 3: Cashier Sign
     rect(curFootX, slipBottom, footW[2], midBottom - slipBottom, { border: borderLight, borderWidth: 0.6 })
     drawCenter(bText(CHALLAN_STRINGS.cashier, lang), curFootX + footW[2] / 2, midBottom - 18, 7, muted)
-    drawCenter('Signature', curFootX + footW[2] / 2, slipBottom + 12, 6.5, lightGreyText)
+    drawCenter('Signature of Cashier', curFootX + footW[2] / 2, slipBottom + 14, 6.5, lightGreyText)
     curFootX += footW[2]
 
-    // Cell 4: Passing Officer Sign
     rect(curFootX, slipBottom, footW[3], midBottom - slipBottom, { border: borderLight, borderWidth: 0.6 })
     drawCenter(bText(CHALLAN_STRINGS.officer, lang), curFootX + footW[3] / 2, midBottom - 18, 7, muted)
-    drawCenter('Signature', curFootX + footW[3] / 2, slipBottom + 12, 6.5, lightGreyText)
-    curFootX += footW[3]
-
-    // Cell 5: Deposited by (Sign Here)
-    rect(curFootX, slipBottom, footW[4], midBottom - slipBottom, { border: borderDark, borderWidth: 1 })
-    drawCenter(bText(CHALLAN_STRINGS.signHere, lang), curFootX + footW[4] / 2, midBottom - 26, 7.5, lightGreyText)
-    line(curFootX + 12, slipBottom + 22, curFootX + footW[4] - 12, slipBottom + 22, borderDark, 0.8)
-    drawCenter(bText(CHALLAN_STRINGS.depositedBy, lang), curFootX + footW[4] / 2, slipBottom + 10, 7, darkInk)
+    drawCenter('Passing Officer', curFootX + footW[3] / 2, slipBottom + 14, 6.5, lightGreyText)
 
   } else {
     // =========================================================================
-    // CASH WITHDRAWAL SLIP (Faithful to Indian Bank Sample - Image 2)
+    // CASH WITHDRAWAL SLIP (Faithful to Bank Withdrawal Form)
     // =========================================================================
     const slipTop = 792
-    const slipBottom = 330
+    const slipBottom = 310
     const slipH = slipTop - slipBottom
 
     // Outer Challan Border & Background
@@ -393,17 +382,28 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
       fill: white,
     })
 
-    // 1. Header (y = 735 to 792)
-    // Left: Bank Name & Title
-    draw(bank, innerX, 772, 16, darkInk)
-    draw(bText(CHALLAN_STRINGS.withdrawalTitle, lang), innerX, 756, 9, darkInk)
-    draw(bText(CHALLAN_STRINGS.passbookNotice, lang), innerX, 744, 7, muted)
+    // 1. Slip Bank Header & Title (y = 720 to 792)
+    draw(bank, innerX, 770, 15, darkInk)
+    draw('CASH WITHDRAWAL SLIP', innerX, 756, 8, muted)
+    draw('(USABLE AT BASE BRANCH ONLY) • This form is not a cheque', innerX, 746, 6.5, lightGreyText)
 
-    // Right: Non-cheque disclaimer & Date
-    draw(bText(CHALLAN_STRINGS.withdrawalNotice, lang), 310, 776, 6.5, muted)
+    // Top-Right Badge: WITHDRAWAL FORM
+    const badgeW = 96
+    const badgeH = 16
+    rect(innerRight - badgeW, 766, badgeW, badgeH, { border: borderLight, borderWidth: 0.8, fill: white })
+    drawCenter('WITHDRAWAL FORM', innerRight - badgeW / 2, 771, 7, darkInk)
+
+    // Challan Title Banner
+    rect(slipX, 720, slipW, 20, { fill: darkInk })
+    drawCenter(CHALLAN_STRINGS.withdrawalTitle.en, slipX + slipW / 2, 726, 8, white)
+
+    // 2. Branch & Date Row (y = 684 to 720)
+    draw(`${bText(CHALLAN_STRINGS.branch, lang)}:`, innerX, 698, 8, muted)
+    draw(branchVal, innerX + 70, 698, 9, darkInk)
+
     const dateLabel = `${bText(CHALLAN_STRINGS.date, lang)}:`
-    draw(dateLabel, 356, 754, 8.5, darkInk)
-    const dateStart = 426
+    drawRight(dateLabel, innerRight - 128, 698, 8, muted)
+    const dateStart = innerRight - 120
     const boxW = 12
     const boxH = 15
     for (let i = 0; i < 8; i++) {
@@ -411,74 +411,81 @@ export async function buildPdf(input: PdfInput, files: FontFiles): Promise<Uint8
       if (i >= 2) offset += 3
       if (i >= 4) offset += 3
       const bx = dateStart + offset
-      rect(bx, 747, boxW, boxH, { border: borderDark, borderWidth: 0.8, fill: white })
-      drawCenter(dateDigits[i] || '', bx + boxW / 2, 751, 8.5, darkInk)
+      rect(bx, 692, boxW, boxH, { border: borderDark, borderWidth: 0.8, fill: white })
+      drawCenter(dateDigits[i] || '', bx + boxW / 2, 696, 8.5, darkInk)
     }
 
-    line(slipX, 736, slipX + slipW, 736, borderDark, 1)
+    line(slipX, 684, slipX + slipW, 684, borderDark, 1)
 
-    // 2. Pay to self / us row + Amount in figures box (matching Image 2)
-    // Left: Pay to self/us the sum of ₹ [ words ]
-    draw(`${bText(CHALLAN_STRINGS.payClause, lang)}:`, innerX, 716, 8, darkInk)
-    draw(wordsVal, innerX, 694, 10, darkInk)
-    line(innerX, 688, 385, 688, borderDark, 0.8)
+    // 3. Account Number Boxed Grid (y = 640 to 684)
+    draw(bText(CHALLAN_STRINGS.sbAccNo, lang), innerX, 668, 8, darkInk)
+    drawRight('to the debit of my/our A/c', innerRight, 668, 7.5, muted)
 
-    // Right: Clean black bordered amount in figures box (like Image 2 ₹ : 5000/-)
-    rect(395, 685, 146, 38, { border: borderDark, borderWidth: 1.2, fill: white })
-    draw('₹ :', 405, 698, 12, darkInk)
-    draw(`${amountFormatted} /-`, 430, 698, 13, darkInk)
-
-    line(slipX, 672, slipX + slipW, 672, borderDark, 1)
-
-    // 3. Account Number & Signature of Account Holder (matching Image 2)
-    // Left: to the debit of my/our Bank A/c No. + 14 boxes
-    draw(`${bText(CHALLAN_STRINGS.debitOf, lang)}:`, innerX, 656, 7.5, muted)
     const accBoxW = 18
-    const accBoxH = 18
-    const accGap = 2
+    const accBoxH = 17
+    const accGap = 3
     for (let i = 0; i < 14; i++) {
       const bx = innerX + i * (accBoxW + accGap)
-      rect(bx, 632, accBoxW, accBoxH, { border: borderDark, borderWidth: 0.8, fill: bgCell })
+      rect(bx, 646, accBoxW, accBoxH, { border: borderDark, borderWidth: 0.8, fill: bgCell })
       const digit = accDigits[i]?.trim() || ''
-      if (digit) drawCenter(digit, bx + accBoxW / 2, 637, 8.5, darkInk)
+      if (digit) drawCenter(digit, bx + accBoxW / 2, 650, 8.5, darkInk)
     }
 
-    // Customer details below boxes
-    draw(`${bText(CHALLAN_STRINGS.holder, lang)}:`, innerX, 614, 7.5, muted)
-    draw(holderVal, innerX + 160, 614, 9, darkInk)
+    line(slipX, 638, slipX + slipW, 638, borderDark, 0.8)
 
-    draw(`${bText(CHALLAN_STRINGS.branch, lang)}:`, innerX, 598, 7.5, muted)
-    draw(branchVal, innerX + 60, 598, 8.5, darkInk)
-    draw(`${bText(CHALLAN_STRINGS.mobile, lang)}:`, 190, 598, 7.5, muted)
-    draw(mobileVal, 255, 598, 8.5, darkInk)
+    // 4. Account Holder Name & Mobile Number (y = 586 to 638)
+    draw(`${bText(CHALLAN_STRINGS.holder, lang)}:`, innerX, 622, 7.5, muted)
+    drawRight(holderVal, innerRight, 622, 9, darkInk)
+    line(innerX, 614, innerRight, 614, borderSoft, 0.6)
 
-    // Right: Signature of A/c Holder box with ( Sign Here )
-    rect(350, 592, 191, 72, { border: borderDark, borderWidth: 1, fill: white })
-    drawCenter(bText(CHALLAN_STRINGS.signHere, lang), 445, 642, 8, lightGreyText)
-    line(365, 622, 525, 622, borderDark, 0.8)
-    drawCenter(bText(CHALLAN_STRINGS.signatureHolder, lang), 445, 608, 7.5, darkInk)
+    draw(`${bText(CHALLAN_STRINGS.mobile, lang)}:`, innerX, 598, 7.5, muted)
+    drawRight(mobileVal, innerRight, 598, 9, darkInk)
 
-    line(slipX, 584, slipX + slipW, 584, borderDark, 1)
+    line(slipX, 586, slipX + slipW, 586, borderDark, 1)
 
-    // 4. For Office Use Section (matching Image 2)
-    rect(slipX, 564, slipW, 20, { fill: bgHeader, border: borderDark, borderWidth: 1 })
-    drawCenter(bText(CHALLAN_STRINGS.officeUse, lang), slipX + slipW / 2, 570, 8, darkInk)
+    // 5. Pay Clause & Amount in Figures Box (y = 530 to 586)
+    draw(`${bText(CHALLAN_STRINGS.payClause, lang)}:`, innerX, 568, 7.5, muted)
+    draw(`${wordsVal} Only`, innerX, 546, 9.5, darkInk)
+    line(innerX, 540, 360, 540, borderDark, 0.8)
 
-    // Left lines for office use
-    const offY = 564
-    draw(`${bText(CHALLAN_STRINGS.transId, lang)}: ____________________________________`, innerX, offY - 24, 7.5, muted)
-    draw(`${bText(CHALLAN_STRINGS.tokenNo, lang)}: ____________________________________`, innerX, offY - 48, 7.5, muted)
-    draw('Pay to Sh./Smt./Ms.: _______________________________', innerX, offY - 72, 7.5, muted)
-    draw('₹ : ____________________________________', innerX, offY - 96, 7.5, muted)
+    // Right: Amount in Figures Box
+    rect(370, 538, innerRight - 370, 38, { border: borderDark, borderWidth: 1.2, fill: white })
+    draw('₹ :', 382, 551, 11, darkInk)
+    draw(`${amountFormatted} /-`, 406, 551, 12, darkInk)
 
-    // Right boxes for Cashier and Passing Officer sign
-    rect(350, slipBottom + 64, 191, 56, { border: borderLight, borderWidth: 0.8, fill: white })
-    drawCenter(bText(CHALLAN_STRINGS.cashier, lang), 445, slipBottom + 104, 7, muted)
-    drawCenter('Signature of Cashier', 445, slipBottom + 74, 6.5, lightGreyText)
+    line(slipX, 530, slipX + slipW, 530, borderDark, 1)
 
-    rect(350, slipBottom + 6, 191, 54, { border: borderLight, borderWidth: 0.8, fill: white })
-    drawCenter(bText(CHALLAN_STRINGS.officer, lang), 445, slipBottom + 44, 7, muted)
-    drawCenter('Signature of Passing Officer', 445, slipBottom + 16, 6.5, lightGreyText)
+    // 6. Signature of Account Holder & Passbook Verification (y = 466 to 530)
+    draw('Passbook produced & verified', innerX, 494, 7.5, muted)
+
+    const signBoxX = 320
+    const signBoxW = innerRight - signBoxX
+    rect(signBoxX, 472, signBoxW, 52, { border: borderDark, borderWidth: 1, fill: white })
+    drawCenter('( Sign Here )', signBoxX + signBoxW / 2, 508, 7, lightGreyText)
+    line(signBoxX + 15, 492, signBoxX + signBoxW - 15, 492, borderDark, 0.8)
+    drawCenter('SIGNATURE OF ACCOUNT HOLDER(S)', signBoxX + signBoxW / 2, 480, 6.5, darkInk)
+
+    line(slipX, 466, slipX + slipW, 466, borderDark, 1)
+
+    // 7. For Office Use Section (y = 310 to 466)
+    rect(slipX, 448, slipW, 18, { fill: bgHeader, border: borderDark, borderWidth: 0.8 })
+    drawCenter(bText(CHALLAN_STRINGS.officeUse, lang), slipX + slipW / 2, 453, 7.5, darkInk)
+
+    const offY = 448
+    draw(`${bText(CHALLAN_STRINGS.transId, lang)}: ________________________________`, innerX, offY - 26, 7, muted)
+    draw(`${bText(CHALLAN_STRINGS.tokenNo, lang)}: ________________________________`, innerX, offY - 50, 7, muted)
+    draw('Pay to Sh./Smt./Ms.: _______________________________', innerX, offY - 74, 7, muted)
+    draw('₹ : ____________________________________________', innerX, offY - 98, 7, muted)
+
+    const stampBoxX = 320
+    const stampBoxW = innerRight - stampBoxX
+    rect(stampBoxX, 386, stampBoxW, 50, { border: borderLight, borderWidth: 0.6, fill: white })
+    drawCenter(bText(CHALLAN_STRINGS.cashier, lang), stampBoxX + stampBoxW / 2, 420, 6.5, muted)
+    drawCenter('Signature of Cashier', stampBoxX + stampBoxW / 2, 396, 6, lightGreyText)
+
+    rect(stampBoxX, 326, stampBoxW, 50, { border: borderLight, borderWidth: 0.6, fill: white })
+    drawCenter(bText(CHALLAN_STRINGS.officer, lang), stampBoxX + stampBoxW / 2, 360, 6.5, muted)
+    drawCenter('Signature of Passing Officer', stampBoxX + stampBoxW / 2, 336, 6, lightGreyText)
   }
 
   return doc.save()

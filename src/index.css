@@ -75,6 +75,76 @@ body {
   .vv-bar { animation: none; }
 }
 
+/* Rhythmic Heartbeat pulse for the mic button */
+@keyframes mic-heartbeat {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(27, 58, 140, 0.45);
+  }
+  15% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 14px rgba(27, 58, 140, 0.25);
+  }
+  30% {
+    transform: scale(1.02);
+    box-shadow: 0 0 0 8px rgba(27, 58, 140, 0.15);
+  }
+  45% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 22px rgba(27, 58, 140, 0);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(27, 58, 140, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(27, 58, 140, 0);
+  }
+}
+
+/* Booming / Shockwave concentric rings */
+@keyframes mic-boom-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.85;
+  }
+  40% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.mic-heartbeat {
+  animation: mic-heartbeat 1.6s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+}
+
+.mic-boom-ring-1 {
+  animation: mic-boom-ring 2.2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+}
+
+.mic-boom-ring-2 {
+  animation: mic-boom-ring 2.2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+  animation-delay: 0.7s;
+}
+
+.mic-boom-ring-3 {
+  animation: mic-boom-ring 2.2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+  animation-delay: 1.4s;
+}
+
+@keyframes mic-icon-bounce {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+
+.mic-icon-beat {
+  animation: mic-icon-bounce 1.6s ease-in-out infinite;
+}
+
 @media print {
   body * { visibility: hidden; }
   #print-root, #print-root * { visibility: visible; }

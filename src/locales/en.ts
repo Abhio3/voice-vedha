@@ -79,11 +79,11 @@ export const en = {
     confirmAccount: 'I heard an account number ending {{mask}}. Is this correct? Say "yes" or "no".',
     branch: 'Which branch is the account at?',
     mobile: 'Click the number pad to enter your mobile number.',
-    confirmMobile: 'I heard a mobile number ending {{mobileMask}}. Is this correct? Say "yes" or "no".',
+    confirmMobile: 'I heard mobile number {{mobileMask}}. Is this correct? Say "yes" or "no".',
     pan: 'For ₹50,000 or more, banks usually ask for PAN. What is yours? You can skip this.',
     wrongRetry: 'Please enter again and verify it.',
     changeField: 'Which detail would you like to change? Amount, account number, name, branch, or mobile?',
-    ready: 'All required details have been collected. Say "yes" or tap Generate Form to prepare your slip. If any details need to be changed, say "edit" or "change".',
+    ready: 'All required details have been collected. Are all details correct? Say "yes" or tap "{{generateBtn}}" to prepare your slip. If any details need to be changed, say "edit" or "change".',
   },
   field: {
     bank: 'Bank',

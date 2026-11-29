@@ -2,7 +2,13 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { DEFAULT_BANKS, type Bank } from '../features/banking/banks'
 import { freshState, type EngineState } from '../features/conversation/engine'
 
-export type ChatMessage = { id: string; role: 'user' | 'assistant'; text: string }
+export type SummaryItem = { label: string; value: string }
+export type ChatMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  summaryItems?: SummaryItem[]
+}
 export type Pending = { id: string; text: string; uncertain: boolean }
 export type FormState = {
   engine: EngineState

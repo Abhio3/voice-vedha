@@ -24,7 +24,7 @@ export type Parsed = {
   date?: string
 }
 
-const WITHDRAW = /withdraw|withraw|cash\s*out|edukka|edukanum|edukkanum|vaanga|panam\s*edukka|kasu\s*edukka|பணம்\s*எடுக்க|பணம்\s*எடுத்தல்|காசு\s*எடுக்க|எடுக்க|எடுத்தல்|எடுத்து|விதவா|வித்ரா|விதரா|வித்ட்ரா|வித்டிரா|செலவு|निकाल|निकासी|पैसे\s*निकाल|काढ|काढणे|पैसे\s*काढ|काढायचे|తీయాలి|తీసుకోవాలి|తీయండి|డబ్బులు\s*తీయ|విత్‌డ్రా/i
+const WITHDRAW = /withdraw|withraw|cash\s*out|edukka|edukanum|edukkanum|vaanga|panam\s*edukka|kasu\s*edukka|பணம்\s*எடுக்க|பணம்\s*எடுத்தல்|பணம்\s*எடுப்பு|எடுப்பு|காசு\s*எடுக்க|எடுக்க|எடுத்தல்|எடுத்து|விதவா|வித்ரா|விதரா|வித்ட்ரா|வித்டிரா|செலவு|निकाल|निकासी|पैसे\s*निकाल|काढ|काढणे|पैसे\s*काढ|काढायचे|తీయాలి|తీసుకోవాలి|తీయండి|డబ్బులు\s*తీయ|విత్‌డ్రా/i
 const DEPOSIT = /deposit|deposite|pay\s*in|credit|katta|podanum|பணம்\s*செலுத்த|பணம்\s*செலுத்துதல்|பணம்\s*போட|போடணும்|போடு|போட்டு|கட்ட|கட்டணும்|செலுத்த|செலுத்துதல்|டெபாசிட்|டெபாஸிட்|जमा|पैसे\s*जमा|भर|भरणे|भरायच|पैसे\s*भरायचे|भरणा|డిపాజిట్|జమ|డబ్బులు\s*జమ/i
 const SECRET = /\b(pin|otp|cvv|password|passwd|பாஸ்வேர்டு|கடவுச்சொல்)\b|पासवर्ड|ओटीपी|पिन\b/i
 const SKIP = /skip|later|don'?t have|do not have|not with me|fill (it |that )?later|தெரியல|தெரியாது|இப்போ இல்ல|இப்போ இல்லை|அப்புறம்|பிறகு|पता नहीं|अभी नहीं|बाद में|माहिती नाही|नाही आहे|नंतर|తెలియదు|ఇప్పుడు లేదు|తర్వాత|లేదు/i
@@ -34,7 +34,7 @@ const NO =
   /\b(no|nope|wrong|incorrect|not\s*correct|not\s*right)\b|இல்லை|இல்ல|இல்லீங்க|வேண்டாம்|தவறு|தவறானது|ராங்|நோ|नहीं|गलत|गलत\s*है|नाही|चूक|चुकीचे|కాదు|తప్పు/i
 const ALL = /all banks|all of them|all selected|எல்லா வங்கி|அனைத்து|அனைத்து வங்கி|सभी बैंक|सारे बैंक|सर्व बँक|అన్నీ/i
 const GENERATE = /\b(generate|generat|genrate|generated|create|make)\b.*?\b(form|slip|pdf|padivam|parchi)?\b|\b(form|slip|pdf)\b.*?\b(ready|generate|generated|banao|tayyar)?\b|no\s*change|all\s*good|ready\s*to\s*generate|படிவத்தை\s*உருவாக்கு|படிவம்\s*செய்|உருவாக்கு|உருவாக்குங்கள்|முடிந்தது|தயார்|फ़ॉर्म\s*बनाओ|फॉर्म\s*बनाओ|पर्ची\s*बनाओ|तैयार\s*करें|अर्ज\s*तयार|तयार\s*करा|ఫారమ్\s*తయారు|తయారు\s*చేయండి|ఫారం\s*చేయి/i
-const CHANGE = /\b(change|edit|update|modify|alter|different)\b|மாற்று|மாத்து|திருத்து|बदल|बदलो|सुधार|बदला|మార్చు|సవరించు/i
+const CHANGE = /\b(change|edit|update|modify|alter|different|correct|fix)\b|மாற்று|மாத்து|திருத்து|சரி\s*செய்|बदल|बदलो|सुधार|सुधारो|बदला|दुरुस्त|మార్చు|సవరించు/i
 
 const WORD_AMOUNTS: [RegExp, number][] = [
   [/ஐநூறு|five hundred|5 hundred|पांच सौ|पाचशे|ఐదు వందలు/i, 500],
