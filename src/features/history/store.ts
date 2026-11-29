@@ -18,7 +18,7 @@ export type HistoryItem = {
   skipped: string[]
   accountMask?: string
   panMask?: string
-  passbookMask?: string
+  mobileMask?: string
   useAllBanks: boolean
   date: string
 }
@@ -28,7 +28,7 @@ const KEY = 'vv-history'
 export function maskId(value?: string) {
   if (!value) return
   const digits = value.replace(/\s/g, '')
-  if (digits.length <= 4) return '••••'
+  if (digits.length <= 4) return digits
   return `••••${digits.slice(-4)}`
 }
 
@@ -65,7 +65,7 @@ export function toHistory(input: {
     skipped: [...input.draft.skipped],
     accountMask: input.draft.accountConfirmed ? maskId(input.draft.accountNumber) : undefined,
     panMask: maskId(input.draft.pan),
-    passbookMask: maskId(input.draft.passbookNumber),
+    mobileMask: maskId(input.draft.mobile),
     useAllBanks: input.draft.useAllBanks,
     date: input.draft.date,
   }
@@ -75,7 +75,7 @@ function sanitize(item: HistoryItem): HistoryItem {
   const clean = { ...item }
   delete (clean as HistoryItem & { accountNumber?: string }).accountNumber
   delete (clean as HistoryItem & { pan?: string }).pan
-  delete (clean as HistoryItem & { passbookNumber?: string }).passbookNumber
+  delete (clean as HistoryItem & { mobile?: string }).mobile
   clean.transcript = (clean.transcript ?? []).map((message) => ({ ...message, text: scrubText(message.text) }))
   return clean
 }

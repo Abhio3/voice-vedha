@@ -5,6 +5,7 @@
 export type ListenPhase = 'idle' | 'listening' | 'processing' | 'denied' | 'network' | 'unavailable' | 'stopped'
 
 type ResultEvent = {
+  resultIndex?: number
   results: ArrayLike<{ isFinal: boolean; 0: { transcript: string; confidence: number } }>
 }
 
@@ -30,6 +31,19 @@ export function speechInputSupported() {
   return typeof window !== 'undefined' && !!recognitionCtor()
 }
 
+export function getRecognitionLanguage(lang?: string) {
+  if (import.meta.env.VITE_SPEECH_LANG) return import.meta.env.VITE_SPEECH_LANG
+  const prefix = lang ? lang.slice(0, 2).toLowerCase() : 'en'
+  const map: Record<string, string> = {
+    ta: 'ta-IN',
+    hi: 'hi-IN',
+    mr: 'mr-IN',
+    te: 'te-IN',
+    en: 'en-IN',
+  }
+  return map[prefix] || 'en-IN'
+}
+
 export const recognitionLanguage = import.meta.env.VITE_SPEECH_LANG || 'en-IN'
 
 const SPOKEN_UI: Record<string, string> = {
@@ -40,25 +54,234 @@ const SPOKEN_UI: Record<string, string> = {
   te: 'te-IN',
 }
 
-function browserSpeak(text: string, uiLanguage: string) {
+let cachedVoices: SpeechSynthesisVoice[] = []
+
+export function getLoadedVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !window.speechSynthesis) return []
+  if (cachedVoices.length === 0) {
+    cachedVoices = window.speechSynthesis.getVoices() || []
+  }
+  return cachedVoices
+}
+
+if (typeof window !== 'undefined' && window.speechSynthesis) {
+  cachedVoices = window.speechSynthesis.getVoices() || []
+  window.speechSynthesis.onvoiceschanged = () => {
+    cachedVoices = window.speechSynthesis.getVoices() || []
+  }
+}
+
+
+function findBestVoice(voices: SpeechSynthesisVoice[], langKey: string): SpeechSynthesisVoice | undefined {
+  const normKey = langKey.toLowerCase()
+
+  if (normKey === 'hi') {
+    // Look for voice explicitly marked hi-IN, hi, or named Lekha / Hindi
+    return (
+      voices.find((v) => {
+        const vl = v.lang.toLowerCase().replace('_', '-')
+        return vl.startsWith('hi') || v.name.toLowerCase().includes('hindi') || v.name.toLowerCase().includes('lekha')
+      }) ||
+      voices.find((v) => v.lang.toLowerCase().includes('hi'))
+    )
+  }
+
+  if (normKey === 'mr') {
+    // 1. Check for native Marathi voice if installed
+    const nativeMarathi = voices.find((v) => {
+      const vl = v.lang.toLowerCase().replace('_', '-')
+      return vl.startsWith('mr') || v.name.toLowerCase().includes('marathi')
+    })
+    if (nativeMarathi) return nativeMarathi
+
+    // 2. macOS and standard Chrome do not bundle mr-IN. Fall back to Indian Devanagari voice (hi-IN / Lekha / Google हिन्दी)
+    // Devanagari script is shared, and Lekha pronounces Devanagari clearly whereas English voices fail.
+    const indianDevanagari = voices.find((v) => {
+      const vl = v.lang.toLowerCase().replace('_', '-')
+      return vl.startsWith('hi') || v.name.toLowerCase().includes('lekha') || v.name.toLowerCase().includes('hindi')
+    })
+    return indianDevanagari
+  }
+
+  if (normKey === 'ta') {
+    return voices.find((v) => {
+      const vl = v.lang.toLowerCase().replace('_', '-')
+      return vl.startsWith('ta') || v.name.toLowerCase().includes('tamil') || v.name.toLowerCase().includes('vani')
+    })
+  }
+
+  if (normKey === 'te') {
+    return voices.find((v) => {
+      const vl = v.lang.toLowerCase().replace('_', '-')
+      return vl.startsWith('te') || v.name.toLowerCase().includes('telugu') || v.name.toLowerCase().includes('geeta')
+    })
+  }
+
+  // en / Indian English fallback
+  return (
+    voices.find((v) => {
+      const vl = v.lang.toLowerCase().replace('_', '-')
+      return vl === 'en-in' || vl.startsWith('en-in') || v.name.toLowerCase().includes('rishi') || v.name.toLowerCase().includes('india')
+    }) ||
+    voices.find((v) => v.lang.toLowerCase().startsWith('en'))
+  )
+}
+
+function browserSpeak(text: string, uiLanguage: string, rate = 1.0) {
   return new Promise<void>((resolve) => {
     if (typeof window === 'undefined' || !window.speechSynthesis) return resolve()
+
+    const key = uiLanguage ? uiLanguage.slice(0, 2).toLowerCase() : 'en'
+    const targetLang = SPOKEN_UI[key] ?? 'en-IN'
+
+    // Cancel pending utterances
+    try {
+      window.speechSynthesis.cancel()
+    } catch {
+      // ignore
+    }
+
     const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = SPOKEN_UI[uiLanguage] ?? 'en-IN'
-    utterance.onend = () => resolve()
-    utterance.onerror = () => resolve()
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(utterance)
+    utterance.lang = targetLang
+    utterance.rate = Math.max(0.6, Math.min(1.5, rate))
+
+    const voices = getLoadedVoices()
+    const matchingVoice = findBestVoice(voices, key)
+    if (matchingVoice) {
+      utterance.voice = matchingVoice
+    }
+
+    let completed = false
+    const done = () => {
+      if (completed) return
+      completed = true
+      resolve()
+    }
+
+    utterance.onend = done
+    utterance.onerror = (e) => {
+      // An interrupted or canceled event occurs when user switches languages or navigates.
+      // NEVER retry on interrupted/canceled to prevent old audio from mixing with new audio!
+      if (e.error === 'interrupted' || e.error === 'canceled') {
+        done()
+        return
+      }
+      console.warn('SpeechSynthesis error on utterance:', e.error)
+      done()
+    }
+
+    // Safety timeout in case browser never fires onend
+    const maxMs = Math.max(3000, (text.length / 8) * 1000 + 2000)
+    setTimeout(done, maxMs)
+
+    // Synchronous execution ensures user-activation (click gesture) is preserved
+    try {
+      window.speechSynthesis.speak(utterance)
+    } catch (err) {
+      console.warn('Failed to call speechSynthesis.speak:', err)
+      done()
+    }
   })
 }
 
-export async function speak(text: string, uiLanguage: string) {
+let activeAudio: HTMLAudioElement | null = null
+let activeAbortController: AbortController | null = null
+let activeAudioUrl: string | null = null
+
+export async function speak(text: string, uiLanguage: string, rate = 1.0) {
   stopSpeaking()
-  await browserSpeak(text, uiLanguage)
+
+  const controller = new AbortController()
+  activeAbortController = controller
+
+  // 1. If backend has cloud/indic audio configured, play high-fidelity studio voice
+  try {
+    const res = await fetch('/api/speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, language: uiLanguage }),
+      signal: controller.signal,
+    })
+    if (res.ok) {
+      const blob = await res.blob()
+      if (blob.size > 200 && !controller.signal.aborted) {
+        const audioUrl = URL.createObjectURL(blob)
+        activeAudioUrl = audioUrl
+        return new Promise<void>((resolve) => {
+          const audio = new Audio(audioUrl)
+          activeAudio = audio
+          audio.playbackRate = Math.max(0.7, Math.min(1.5, rate))
+          audio.onended = () => {
+            if (activeAudioUrl === audioUrl) {
+              URL.revokeObjectURL(audioUrl)
+              activeAudioUrl = null
+            }
+            activeAudio = null
+            resolve()
+          }
+          audio.onerror = () => {
+            if (activeAudioUrl === audioUrl) {
+              URL.revokeObjectURL(audioUrl)
+              activeAudioUrl = null
+            }
+            activeAudio = null
+            if (!controller.signal.aborted) {
+              void browserSpeak(text, uiLanguage, rate).then(resolve)
+            } else {
+              resolve()
+            }
+          }
+          audio.play().catch(() => {
+            if (activeAudioUrl === audioUrl) {
+              URL.revokeObjectURL(audioUrl)
+              activeAudioUrl = null
+            }
+            activeAudio = null
+            if (!controller.signal.aborted) {
+              void browserSpeak(text, uiLanguage, rate).then(resolve)
+            } else {
+              resolve()
+            }
+          })
+        })
+      }
+    }
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return
+    }
+  }
+
+  if (controller.signal.aborted) return
+
+  // 2. Default fallback: on-device zero-key browser Web Speech API
+  await browserSpeak(text, uiLanguage, rate)
 }
 
 export function stopSpeaking() {
-  window.speechSynthesis?.cancel()
+  if (activeAbortController) {
+    try {
+      activeAbortController.abort()
+    } catch {}
+    activeAbortController = null
+  }
+  if (activeAudio) {
+    try {
+      activeAudio.pause()
+      activeAudio.currentTime = 0
+      activeAudio.src = ''
+    } catch {}
+    activeAudio = null
+  }
+  if (activeAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioUrl)
+    } catch {}
+    activeAudioUrl = null
+  }
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    window.speechSynthesis.cancel()
+  }
 }
 
 export async function ensureMicrophone() {
@@ -66,44 +289,135 @@ export async function ensureMicrophone() {
   stream.getTracks().forEach((track) => track.stop())
 }
 
-export function listen(handlers: {
-  onPartial: (text: string) => void
-  onFinal: (text: string, uncertain: boolean) => void
-  onError: (phase: 'denied' | 'network' | 'stopped') => void
-  onEnd: () => void
-}) {
+let activeRecognitionInstance: { stop: () => void } | null = null
+
+export function stopListening() {
+  if (activeRecognitionInstance) {
+    try {
+      activeRecognitionInstance.stop()
+    } catch {}
+    activeRecognitionInstance = null
+  }
+}
+
+export function listen(
+  handlers: {
+    onPartial: (text: string) => void
+    onFinal: (text: string, uncertain: boolean) => void
+    onError: (phase: 'denied' | 'network' | 'stopped') => void
+    onEnd: () => void
+  },
+  lang?: string,
+) {
+  stopListening()
   const Ctor = recognitionCtor()
   if (!Ctor) {
     handlers.onError('stopped')
     return { stop() {} }
   }
   const rec = new Ctor()
-  rec.lang = recognitionLanguage
+  rec.lang = getRecognitionLanguage(lang)
   rec.interimResults = true
-  rec.continuous = false
+  rec.continuous = true // Keep listening across brief speech pauses
+
+  let accumulated = ''
+  let latestPartial = ''
+  let confidence = 1
+  let silenceTimer: number | undefined
+  let finalized = false
+  let stopped = false
+
+  function finalize() {
+    if (finalized) return
+    finalized = true
+    if (silenceTimer) {
+      window.clearTimeout(silenceTimer)
+      silenceTimer = undefined
+    }
+    const full = (accumulated + ' ' + latestPartial).trim()
+    if (full) {
+      handlers.onFinal(full, confidence < 0.65)
+    }
+  }
+
+  function resetSilenceTimer() {
+    if (silenceTimer) window.clearTimeout(silenceTimer)
+    // 2200ms of natural pause time so elderly/vernacular users don't get cut off mid-thought
+    silenceTimer = window.setTimeout(() => {
+      if (!stopped) {
+        finalize()
+        try {
+          rec.stop()
+        } catch {}
+      }
+    }, 2200)
+  }
+
   rec.onresult = (event) => {
-    let finalText = ''
-    let partial = ''
-    let confidence = 1
+    let interim = ''
+    let finalInEvent = ''
     for (let i = 0; i < event.results.length; i++) {
       const result = event.results[i]
       const piece = result[0]
       if (result.isFinal) {
-        finalText += piece.transcript
-        if (typeof piece.confidence === 'number' && piece.confidence > 0) confidence = piece.confidence
-      } else partial += piece.transcript
+        finalInEvent = (finalInEvent + ' ' + piece.transcript).trim()
+        if (typeof piece.confidence === 'number' && piece.confidence > 0) {
+          confidence = piece.confidence
+        }
+      } else {
+        interim = (interim + ' ' + piece.transcript).trim()
+      }
     }
-    handlers.onPartial(finalText || partial)
-    if (finalText.trim()) handlers.onFinal(finalText.trim(), confidence < 0.65)
+    if (finalInEvent) accumulated = finalInEvent
+    latestPartial = interim
+    const current = (accumulated + ' ' + interim).trim()
+    handlers.onPartial(current)
+    if (current) {
+      resetSilenceTimer()
+    }
   }
+
   rec.onerror = (event) => {
+    if (silenceTimer) window.clearTimeout(silenceTimer)
     if (event.error === 'not-allowed' || event.error === 'service-not-allowed') handlers.onError('denied')
     else if (event.error === 'network') handlers.onError('network')
-    else handlers.onError('stopped')
+    else if (event.error === 'no-speech') {
+      const full = (accumulated + ' ' + latestPartial).trim()
+      if (full) finalize()
+      else handlers.onError('stopped')
+    } else handlers.onError('stopped')
   }
-  rec.onend = () => handlers.onEnd()
-  rec.start()
-  return { stop: () => rec.stop() }
+
+  rec.onend = () => {
+    if (silenceTimer) window.clearTimeout(silenceTimer)
+    finalize()
+    if (activeRecognitionInstance === handle) {
+      activeRecognitionInstance = null
+    }
+    handlers.onEnd()
+  }
+
+  try {
+    rec.start()
+  } catch (err) {
+    console.warn('SpeechRecognition start failed:', err)
+  }
+
+  const handle = {
+    stop: () => {
+      stopped = true
+      if (silenceTimer) window.clearTimeout(silenceTimer)
+      finalize()
+      try {
+        rec.stop()
+      } catch {}
+      if (activeRecognitionInstance === handle) {
+        activeRecognitionInstance = null
+      }
+    },
+  }
+  activeRecognitionInstance = handle
+  return handle
 }
 
 let cloud: boolean | null = null

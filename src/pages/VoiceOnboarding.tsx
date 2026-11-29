@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { MicMark, Pill, Screen, TextButton } from '../components/Ui'
+import { AppHeader, MicMark, Pill, Screen } from '../components/Ui'
 import { useSession } from '../context/Session'
 import { aiConfigured } from '../services/ai'
 
@@ -16,9 +16,7 @@ export function VoiceOnboarding() {
   if (!selectedIds.length) return <Navigate to="/banks" replace />
   return (
     <Screen footer={<Pill onClick={() => navigate('/speak')}>{t('ready.start')}</Pill>}>
-      <TextButton className="mt-4 self-start px-0" onClick={() => navigate('/banks')}>
-        {t('back')}
-      </TextButton>
+      <AppHeader backTo="/banks" />
       <div className="flex flex-col items-center pt-4 text-center">
         <MicMark className="h-32 w-32" />
         <h1 className="mt-6 text-3xl font-bold leading-tight">{t('ready.title')}</h1>

@@ -18,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Welcome />} />
+          <Route path="/language" element={<Welcome />} />
           <Route path="/banks" element={<BankSelection />} />
           <Route path="/ready" element={<VoiceOnboarding />} />
           <Route path="/speak" element={<VoiceHome />} />

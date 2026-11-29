@@ -12,11 +12,13 @@ export type Question =
   | 'account'
   | 'confirmAccount'
   | 'branch'
-  | 'passbook'
+  | 'mobile'
+  | 'confirmMobile'
   | 'pan'
+  | 'changeField'
   | 'ready'
 
-export type Field = 'name' | 'account' | 'branch' | 'passbook' | 'pan'
+export type Field = 'name' | 'account' | 'branch' | 'mobile' | 'pan'
 
 export type Draft = {
   bankId?: string
@@ -27,7 +29,8 @@ export type Draft = {
   accountHolderName?: string
   accountNumber?: string
   accountConfirmed: boolean
-  passbookNumber?: string
+  mobile?: string
+  mobileConfirmed: boolean
   pan?: string
   branch?: string
   skipped: Field[]
@@ -40,11 +43,12 @@ export type EngineState = {
   question: Question
   bankCandidate?: string
   pendingAccount?: string
+  pendingMobile?: string
   acked: boolean
   wantsPreview: boolean
 }
 
-const OPTIONAL: Field[] = ['account', 'passbook', 'name', 'branch', 'pan']
+const OPTIONAL: Field[] = ['account', 'name', 'branch', 'mobile', 'pan']
 
 export function freshState(date = new Date().toISOString().slice(0, 10)): EngineState {
   return {
@@ -52,6 +56,7 @@ export function freshState(date = new Date().toISOString().slice(0, 10)): Engine
       useAllBanks: false,
       amountConfirmed: false,
       accountConfirmed: false,
+      mobileConfirmed: false,
       skipped: [],
       date,
     },
@@ -66,7 +71,6 @@ function clone(state: EngineState): EngineState {
 }
 
 function applicable(draft: Draft, field: Field) {
-  if (field === 'passbook' && draft.transactionType !== 'cash_withdrawal') return false
   if (field === 'pan' && (draft.amount ?? 0) < 50000) return false
   return true
 }
@@ -75,7 +79,7 @@ function filled(draft: Draft, field: Field) {
   if (field === 'name') return !!draft.accountHolderName
   if (field === 'account') return !!draft.accountNumber
   if (field === 'branch') return !!draft.branch
-  if (field === 'passbook') return !!draft.passbookNumber
+  if (field === 'mobile') return !!draft.mobile && draft.mobileConfirmed
   return !!draft.pan
 }
 
@@ -88,14 +92,14 @@ function skipRemaining(draft: Draft) {
 
 export function formBankIds(state: EngineState, selected: string[]) {
   if (state.bankCandidate && !selected.includes(state.bankCandidate) && state.draft.bankId !== state.bankCandidate) return []
-  if (state.draft.useAllBanks) return [...selected]
+  if (state.draft.useAllBanks && selected.length > 0) return [...selected]
   if (state.draft.bankId) return [state.draft.bankId]
-  if (selected.length === 1) return [...selected]
-  return []
+  if (selected.length > 0) return selected.length === 1 ? [...selected] : [selected[0]]
+  return ['sbi']
 }
 
 export function canGenerate(state: EngineState, selected: string[]) {
-  return !!state.draft.transactionType && state.draft.amount != null && state.draft.amountConfirmed && formBankIds(state, selected).length > 0
+  return !!state.draft.transactionType && state.draft.amount != null && formBankIds(state, selected).length > 0
 }
 
 function nextQuestion(state: EngineState, selected: string[]): Question {
@@ -106,6 +110,7 @@ function nextQuestion(state: EngineState, selected: string[]): Question {
   if (!draft.amountConfirmed) return 'confirmAmount'
   if (!formBankIds(state, selected).length) return 'whichBank'
   if (state.pendingAccount && !draft.accountConfirmed) return 'confirmAccount'
+  if (state.pendingMobile && !draft.mobileConfirmed) return 'confirmMobile'
   for (const field of OPTIONAL) {
     if (!applicable(draft, field) || draft.skipped.includes(field) || filled(draft, field)) continue
     return field
@@ -137,13 +142,17 @@ export function step(
   if (parsed.accountHolderName && !state.draft.accountHolderName) state.draft.accountHolderName = parsed.accountHolderName
   if (parsed.branch && asked !== 'branch') state.draft.branch = parsed.branch
   if (parsed.pan && asked !== 'pan') state.draft.pan = parsed.pan
-  if (parsed.passbookNumber && asked !== 'passbook') state.draft.passbookNumber = parsed.passbookNumber
+  if (parsed.mobile && asked !== 'mobile') state.draft.mobile = parsed.mobile
   if (parsed.accountNumber && asked !== 'account' && asked !== 'confirmAccount') state.pendingAccount = parsed.accountNumber
 
-  if (parsed.amount != null && asked !== 'account' && asked !== 'confirmAccount' && asked !== 'passbook') {
+  if (parsed.amount != null && asked !== 'account' && asked !== 'confirmAccount' && asked !== 'mobile') {
     const changed = state.draft.amount !== parsed.amount
     state.draft.amount = parsed.amount
-    state.draft.amountConfirmed = !changed && state.draft.amountConfirmed ? true : parsed.amountConfident && !args.uncertain
+    if (asked === 'amount') {
+      state.draft.amountConfirmed = false
+    } else {
+      state.draft.amountConfirmed = !changed && state.draft.amountConfirmed ? true : parsed.amountConfident && !args.uncertain
+    }
     if (changed && prev.draft.amount != null) state.draft.amountConfirmed = false
   }
 
@@ -161,8 +170,10 @@ export function step(
   }
 
   let answered = false
-  if ((args.generate || parsed.generate) && state.draft.amount != null && state.draft.transactionType && !state.bankCandidate) {
+  let wrongRetry = false
+  if ((args.generate || parsed.generate) && state.draft.amount != null && state.draft.amountConfirmed && state.draft.transactionType && !state.bankCandidate) {
     state.pendingAccount = undefined
+    state.pendingMobile = undefined
     skipRemaining(state.draft)
     answered = true
   } else if (asked === 'addBank') {
@@ -189,6 +200,7 @@ export function step(
       state.draft.amount = undefined
       state.draft.amountConfirmed = false
       answered = true
+      wrongRetry = true
     }
   } else if (asked === 'confirmAccount') {
     if (parsed.yes && state.pendingAccount) {
@@ -204,13 +216,34 @@ export function step(
     } else if (parsed.no) {
       state.pendingAccount = undefined
       answered = true
-    } else if (parsed.accountNumber) {
-      state.pendingAccount = parsed.accountNumber
+      wrongRetry = true
+    } else if (parsed.accountNumber || /^\d{1,18}$/.test(text.trim())) {
+      state.pendingAccount = parsed.accountNumber || text.trim()
+      answered = true
+    }
+  } else if (asked === 'confirmMobile') {
+    const mobClean = text.replace(/[\s-]/g, '')
+    if (parsed.yes && state.pendingMobile) {
+      state.draft.mobile = state.pendingMobile
+      state.draft.mobileConfirmed = true
+      state.pendingMobile = undefined
+      answered = true
+    } else if (parsed.skip) {
+      state.pendingMobile = undefined
+      if (!state.draft.skipped.includes('mobile')) state.draft.skipped.push('mobile')
+      skippedNow = true
+      answered = true
+    } else if (parsed.no) {
+      state.pendingMobile = undefined
+      answered = true
+      wrongRetry = true
+    } else if (parsed.mobile || /^\d{7,15}$/.test(mobClean)) {
+      state.pendingMobile = parsed.mobile || mobClean
       answered = true
     }
   } else if (asked === 'amount') answered = parsed.amount != null
   else if (asked === 'service') answered = !!state.draft.transactionType
-  else if (asked === 'name' || asked === 'account' || asked === 'branch' || asked === 'passbook' || asked === 'pan') {
+  else if (asked === 'name' || asked === 'account' || asked === 'branch' || asked === 'mobile' || asked === 'pan') {
     if (parsed.skip || parsed.no) {
       if (!state.draft.skipped.includes(asked)) state.draft.skipped.push(asked)
       skippedNow = true
@@ -221,8 +254,9 @@ export function step(
         state.draft.accountHolderName = name
         answered = true
       }
-    } else if (asked === 'account' && (parsed.accountNumber || /^\d{6,18}$/.test(text))) {
-      state.pendingAccount = parsed.accountNumber || text
+    } else if (asked === 'account' && (parsed.accountNumber || /^\d{1,18}$/.test(text.trim()))) {
+      state.pendingAccount = parsed.accountNumber || text.trim()
+      state.draft.accountConfirmed = false
       answered = true
     } else if (asked === 'branch') {
       const branch = parsed.branch || plainWords(text, 40)
@@ -230,14 +264,93 @@ export function step(
         state.draft.branch = branch
         answered = true
       }
-    } else if (asked === 'passbook' && (parsed.passbookNumber || /^\d{4,18}$/.test(text))) {
-      state.draft.passbookNumber = parsed.passbookNumber || text
-      answered = true
+    } else if (asked === 'mobile') {
+      const mobClean = text.replace(/[\s-]/g, '')
+      const mob = parsed.mobile || (/^\d{7,15}$/.test(mobClean) ? mobClean : undefined)
+      if (mob) {
+        state.pendingMobile = mob
+        state.draft.mobileConfirmed = false
+        answered = true
+      }
     } else if (asked === 'pan' && parsed.pan) {
       state.draft.pan = parsed.pan
       answered = true
     }
-  } else if (asked === 'ready') answered = true
+  } else if (asked === 'ready') {
+    if (parsed.change || /change|edit|update|alter|மாற்று|மாத்து|திருத்து|बदल|बदलो|सुधार|बदला|మార్చు|సవరించు/i.test(text)) {
+      if (parsed.editField === 'amount') {
+        state.draft.amount = undefined
+        state.draft.amountConfirmed = false
+        state.question = 'amount'
+      } else if (parsed.editField === 'account') {
+        state.draft.accountNumber = undefined
+        state.draft.accountConfirmed = false
+        state.pendingAccount = undefined
+        state.question = 'account'
+      } else if (parsed.editField === 'name') {
+        state.draft.accountHolderName = undefined
+        state.question = 'name'
+      } else if (parsed.editField === 'branch') {
+        state.draft.branch = undefined
+        state.question = 'branch'
+      } else if (parsed.editField === 'mobile') {
+        state.draft.mobile = undefined
+        state.draft.mobileConfirmed = false
+        state.pendingMobile = undefined
+        state.question = 'mobile'
+      } else if (parsed.editField === 'pan') {
+        state.draft.pan = undefined
+        state.question = 'pan'
+      } else {
+        state.question = 'changeField'
+      }
+      answered = true
+    } else if (
+      args.generate ||
+      parsed.generate ||
+      parsed.yes ||
+      /generate|generated|yes|proceed|done|ready|சரி|உருவாக்கு|ஆம்|बनाओ|तयार|చేయి|all\s*good|no\s*change/i.test(text)
+    ) {
+      if (state.draft.amount != null) state.draft.amountConfirmed = true
+      answered = true
+    } else {
+      answered = true
+    }
+  } else if (asked === 'changeField') {
+    if (parsed.editField === 'amount' || /amount|தொகை|பணம்|காசு|राशि|रक्कम|रुपये|మొత్తం|డబ్బు/i.test(text)) {
+      state.draft.amount = undefined
+      state.draft.amountConfirmed = false
+      state.question = 'amount'
+      answered = true
+    } else if (parsed.editField === 'account' || /account|கணக்கு|खाता|खाते|ఖాతా/i.test(text)) {
+      state.draft.accountNumber = undefined
+      state.draft.accountConfirmed = false
+      state.pendingAccount = undefined
+      state.question = 'account'
+      answered = true
+    } else if (parsed.editField === 'name' || /name|பெயர்|नाम|नाव|పేరు/i.test(text)) {
+      state.draft.accountHolderName = undefined
+      state.question = 'name'
+      answered = true
+    } else if (parsed.editField === 'branch' || /branch|கிளை|शाखा|బ్రాంచ్/i.test(text)) {
+      state.draft.branch = undefined
+      state.question = 'branch'
+      answered = true
+    } else if (parsed.editField === 'mobile' || /mobile|phone|contact|அலைபேசி|மொபைல்|मोबाइल|मोबाईल|ఫోన్/i.test(text)) {
+      state.draft.mobile = undefined
+      state.draft.mobileConfirmed = false
+      state.pendingMobile = undefined
+      state.question = 'mobile'
+      answered = true
+    } else if (parsed.editField === 'pan' || /pan|பான்|पैन/i.test(text)) {
+      state.draft.pan = undefined
+      state.question = 'pan'
+      answered = true
+    } else if (parsed.no || parsed.skip) {
+      state.question = 'ready'
+      answered = true
+    }
+  }
 
   const corrected =
     prev.draft.amount !== state.draft.amount ||
@@ -251,13 +364,26 @@ export function step(
   }
 
   const selectedNow = addedBankId ? [...args.selectedBankIds, addedBankId] : args.selectedBankIds
-  state.question = nextQuestion(state, selectedNow)
-  const criticalReady = !!state.draft.transactionType && state.draft.amount != null && state.draft.amountConfirmed && formBankIds(state, selectedNow).length > 0
-  const justConfirmed = asked === 'confirmAmount' && state.draft.amountConfirmed
-  state.wantsPreview = (state.question === 'ready' && criticalReady && (!!args.generate || parsed.generate || (asked === 'ready' && parsed.yes))) || (justConfirmed && criticalReady)
+  const changedQuestion = (asked === 'ready' || asked === 'changeField') && state.question !== 'ready'
+  if (!changedQuestion) {
+    state.question = nextQuestion(state, selectedNow)
+  }
+  const criticalReady =
+    !!state.draft.transactionType &&
+    state.draft.amount != null &&
+    (state.draft.amountConfirmed || asked === 'ready' || args.generate || parsed.generate) &&
+    formBankIds(state, selectedNow).length > 0
+  const isGenerateIntent =
+    !!args.generate ||
+    parsed.generate ||
+    (asked === 'ready' &&
+      !parsed.change &&
+      !/change|edit|மாற்று|திருத்து|बदल|बदलो|మార్చు|बदला/i.test(text) &&
+      (parsed.yes || /generate|generated|no\s*change|all\s*good|proceed|done|ready|சரி|உருவாக்கு|ஆம்|बनाओ|तयार|చేయి/i.test(text)))
+  state.wantsPreview = criticalReady && (state.question === 'ready' || asked === 'ready') && isGenerateIntent
   const ack = !prev.acked && !!state.draft.transactionType
   state.acked = prev.acked || ack
-  return { state, understood: true, skippedNow, secretOnly: false, addedBankId, ack, secret: parsed.secret }
+  return { state, understood: true, skippedNow, secretOnly: false, addedBankId, ack, secret: parsed.secret, wrongRetry }
 }
 
 export function syncQuestion(state: EngineState, selected: string[]) {

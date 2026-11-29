@@ -1,25 +1,32 @@
-import { Mic } from 'lucide-react'
+import { AlertCircle, Calculator, Mic } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { Bars, Pill, Screen, TextButton } from '../components/Ui'
+import { AppHeader, Pill, Screen, VisualKeypad, WaveformVisualizer } from '../components/Ui'
 import { useSession } from '../context/Session'
 import { extractLocal } from '../features/ai/extract'
 import { bankName } from '../features/banking/banks'
-import { canGenerate, formBankIds, step, type EngineState } from '../features/conversation/engine'
+import { formBankIds, step, type EngineState } from '../features/conversation/engine'
+import { UI_STRINGS } from '../features/conversation/uiTranslations'
 import { maskId, toHistory, upsertHistory } from '../features/history/store'
 import { useMic } from '../hooks/useMic'
 import { naturalize, understand } from '../services/ai'
 import { speak, stopSpeaking } from '../services/speech'
 
 const seen = new Set<string>()
-const SKIPPABLE = new Set(['name', 'account', 'branch', 'passbook', 'pan', 'confirmAccount'])
+const SKIPPABLE = new Set(['name', 'account', 'branch', 'mobile', 'pan', 'confirmAccount', 'confirmMobile'])
 
-function replyText(state: EngineState, flags: { understood: boolean; secretOnly: boolean; secret?: boolean; skippedNow: boolean; ack?: boolean }, t: (key: string, vars?: Record<string, string>) => string, candidateName: string) {
+function replyText(
+  state: EngineState,
+  flags: { understood: boolean; secretOnly: boolean; secret?: boolean; skippedNow: boolean; ack?: boolean; wrongRetry?: boolean },
+  t: (key: string, vars?: Record<string, string>) => string,
+  candidateName: string,
+) {
   if (!flags.understood) return t('q.repeat')
   if (flags.secretOnly) return t('q.secret')
   const parts: string[] = []
   if (flags.secret) parts.push(t('q.secret'))
+  if (flags.wrongRetry) parts.push(t('q.wrongRetry'))
   if (flags.skippedNow) parts.push(t('skipAck'))
   if (flags.ack && state.draft.transactionType) parts.push(t(state.draft.transactionType === 'cash_withdrawal' ? 'ack.withdraw' : 'ack.deposit'))
   parts.push(
@@ -27,6 +34,7 @@ function replyText(state: EngineState, flags: { understood: boolean; secretOnly:
       amount: state.draft.amount != null ? String(state.draft.amount) : '',
       bank: candidateName,
       mask: state.pendingAccount ? (maskId(state.pendingAccount) ?? '') : '',
+      mobileMask: state.pendingMobile ? (maskId(state.pendingMobile) ?? '') : '',
     }),
   )
   return parts.join(' ')
@@ -36,7 +44,7 @@ export function Conversation() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const session = useSession()
-  const { selectedIds, banks, form, setForm, pending, setPending, addCustom } = session
+  const { selectedIds, banks, form, setForm, pending, setPending, addCustom, speechSpeed, setSpeechSpeed, resetForm } = session
   const formRef = useRef(form)
   const idsRef = useRef(selectedIds)
   const banksRef = useRef(banks)
@@ -45,19 +53,53 @@ export function Conversation() {
   banksRef.current = banks
   const [speaking, setSpeaking] = useState(false)
   const [manual, setManual] = useState('')
+  const [showKeypad, setShowKeypad] = useState(false)
+  const [keypadInput, setKeypadInput] = useState('')
+  const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const showExitConfirmRef = useRef(false)
+  showExitConfirmRef.current = showExitConfirm
   const scroller = useRef<HTMLDivElement>(null)
-  const mic = useMic((text, uncertain) => submit(text, uncertain))
+  const bottomRef = useRef<HTMLDivElement>(null)
+
+  function confirmExit() {
+    stopSpeaking()
+    setSpeaking(false)
+    setShowExitConfirm(false)
+    resetForm()
+    navigate('/speak')
+  }
+
+  const mic = useMic((text, uncertain) => {
+    if (showExitConfirmRef.current) {
+      if (/yes|leave|exit|quit|back|ஆம்|சரி|வெளியேறு|हाँ|निकलो|होय|बाहेर|అవును|నిష్క్రమించు/i.test(text)) {
+        confirmExit()
+        return
+      }
+      if (/no|cancel|stay|தொடரவும்|இல்லை|नहीं|रद्द|नाही|వద్దు|రద్దు/i.test(text)) {
+        setShowExitConfirm(false)
+        return
+      }
+    }
+    void submit(text, uncertain)
+  }, i18n.language)
   const { phase, showManual, setShowManual } = mic
 
   async function submit(text: string, uncertain = false, mode?: 'skip' | 'generate') {
     const current = formRef.current
     const parsed = mode === 'skip' ? extractLocal('skip', banksRef.current, current.engine.question) : await understand(text, banksRef.current, current.engine.question)
+    const isGen =
+      mode === 'generate' ||
+      (current.engine.question === 'ready' &&
+        (parsed.generate ||
+          parsed.yes ||
+          /generate|generated|no\s*change|all\s*good|proceed|done|ready|சரி|உருவாக்கு|ஆம்|बनाओ|तयार|చేయి/i.test(text)))
+
     const result = step(current.engine, {
       text: mode === 'skip' ? 'skip' : text,
       parsed,
       selectedBankIds: idsRef.current,
       uncertain,
-      generate: mode === 'generate',
+      generate: isGen,
     })
     if (result.addedBankId) addCustom(bankName(banksRef.current, result.addedBankId), result.addedBankId)
     const nextIds = result.addedBankId && !idsRef.current.includes(result.addedBankId) ? [...idsRef.current, result.addedBankId] : idsRef.current
@@ -86,13 +128,24 @@ export function Conversation() {
         pdfGenerated: current.pdfGenerated,
       }),
     )
-    if (result.state.wantsPreview) navigate('/preview')
-    else {
+    if (result.state.wantsPreview || (isGen && result.state.draft.amount != null && !!result.state.draft.transactionType)) {
+      stopSpeaking()
+      setSpeaking(false)
+      navigate('/preview')
+      return
+    } else {
       setSpeaking(true)
-      await speak(assistant, i18n.language)
+      await speak(assistant, i18n.language, speechSpeed)
       setSpeaking(false)
     }
   }
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking()
+      setSpeaking(false)
+    }
+  }, [])
 
   useEffect(() => {
     if (!pending || seen.has(pending.id)) return
@@ -105,8 +158,28 @@ export function Conversation() {
   }, [pending])
 
   useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
-  }, [form.messages, phase])
+    const scrollToBottom = () => {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+      if (scroller.current) {
+        scroller.current.scrollTop = scroller.current.scrollHeight
+      }
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
+    }
+    scrollToBottom()
+    const t1 = setTimeout(scrollToBottom, 60)
+    const t2 = setTimeout(scrollToBottom, 200)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
+  }, [form.messages, speaking, phase, showKeypad, form.engine.question])
+
+  useEffect(() => {
+    // Keep keypad closed by default; user explicitly clicks the button to open it
+    if (!['amount', 'confirmAmount', 'account', 'confirmAccount', 'mobile', 'confirmMobile'].includes(form.engine.question)) {
+      setShowKeypad(false)
+    }
+  }, [form.engine.question])
 
   if (!selectedIds.length) return <Navigate to="/banks" replace />
 
@@ -117,7 +190,26 @@ export function Conversation() {
   }
 
   const draft = form.engine.draft
+  const currentLang = i18n.language.slice(0, 2)
   const service = draft.transactionType ? t(draft.transactionType === 'cash_withdrawal' ? 'field.withdrawal' : 'field.deposit') : '—'
+  const isNumberQuestion = ['amount', 'confirmAmount', 'account', 'confirmAccount', 'mobile', 'confirmMobile'].includes(form.engine.question)
+
+  const keypadToggleText = showKeypad
+    ? (UI_STRINGS.closeKeypad as Record<string, string>)[currentLang] || UI_STRINGS.closeKeypad.en
+    : (UI_STRINGS.openKeypad as Record<string, string>)[currentLang] || UI_STRINGS.openKeypad.en
+
+  const keypadTitle = form.engine.question.includes('amount')
+    ? (UI_STRINGS.enterAmountTitle as Record<string, string>)[currentLang] || UI_STRINGS.enterAmountTitle.en
+    : form.engine.question.includes('mobile')
+      ? (UI_STRINGS.enterMobileTitle as Record<string, string>)[currentLang] || 'Enter Mobile Number'
+      : (UI_STRINGS.enterAccountTitle as Record<string, string>)[currentLang] || UI_STRINGS.enterAccountTitle.en
+
+  const keypadPlaceholder = form.engine.question.includes('amount')
+    ? (UI_STRINGS.amountPlaceholder as Record<string, string>)[currentLang] || '500'
+    : form.engine.question.includes('mobile')
+      ? (UI_STRINGS.mobilePlaceholder as Record<string, string>)[currentLang] || '10-digit mobile number'
+      : (UI_STRINGS.accountPlaceholder as Record<string, string>)[currentLang] || 'Account digits'
+
   const progress = [
     [t('field.bank'), formBankIds(form.engine, selectedIds).map((id) => bankName(banks, id)).join(', ') || '—'],
     [t('field.service'), service],
@@ -129,18 +221,122 @@ export function Conversation() {
     <Screen
       footer={
         <div className="grid gap-3">
-          {SKIPPABLE.has(form.engine.question) ? <TextButton onClick={() => void submit(t('skip'), false, 'skip')}>{t('skip')}</TextButton> : null}
-          {canGenerate(form.engine, selectedIds) ? <Pill onClick={() => void submit(t('generate'), false, 'generate')}>{t('generate')}</Pill> : null}
+          {showKeypad ? (
+            <VisualKeypad
+              value={keypadInput}
+              onChange={setKeypadInput}
+              title={keypadTitle}
+              placeholder={keypadPlaceholder}
+              prefix={form.engine.question.includes('amount') ? '₹' : undefined}
+              clearLabel={t('delete') || 'Clear'}
+              confirmLabel={t('continue')}
+              onConfirm={() => {
+                if (!keypadInput.trim()) return
+                const val = keypadInput.trim()
+                setKeypadInput('')
+                setShowKeypad(false)
+                void submit(val)
+              }}
+            />
+          ) : null}
+
+          {/* Keypad button: ONLY shown when asking for amount or account number */}
+          {isNumberQuestion ? (
+            <button
+              type="button"
+              onClick={() => setShowKeypad((open) => !open)}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-blue-50/80 py-2.5 px-4 text-sm font-bold text-royal border border-blue-200/60 shadow-xs active:scale-98 transition-all"
+            >
+              <Calculator className="h-4 w-4" />
+              <span>{keypadToggleText}</span>
+            </button>
+          ) : null}
+
+          {/* In the middle of details collection: Show "Move on to the next question" instead of Generate PDF */}
+          {form.engine.question !== 'ready' && SKIPPABLE.has(form.engine.question) ? (
+            <button
+              type="button"
+              onClick={() => void submit(t('skip'), false, 'skip')}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-slate-100/90 py-2.5 px-4 text-xs font-bold text-muted hover:text-ink hover:bg-slate-200/80 active:scale-98 transition-all"
+            >
+              <span>{(UI_STRINGS.nextQuestion as Record<string, string>)[currentLang] ?? 'Move on to the next question →'}</span>
+            </button>
+          ) : null}
+
+          {/* When asking which field to edit: Show quick field pills */}
+          {form.engine.question === 'changeField' ? (
+            <div className="flex flex-wrap gap-2 justify-center py-1">
+              <button
+                type="button"
+                onClick={() => void submit(t('field.amount'))}
+                className="rounded-xl border border-royal/30 bg-blue-50/70 px-3 py-1.5 text-xs font-bold text-royal hover:bg-blue-100 active:scale-98"
+              >
+                {t('field.amount')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void submit(t('field.account'))}
+                className="rounded-xl border border-royal/30 bg-blue-50/70 px-3 py-1.5 text-xs font-bold text-royal hover:bg-blue-100 active:scale-98"
+              >
+                {t('field.account')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void submit(t('field.name'))}
+                className="rounded-xl border border-royal/30 bg-blue-50/70 px-3 py-1.5 text-xs font-bold text-royal hover:bg-blue-100 active:scale-98"
+              >
+                {t('field.name')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void submit(t('field.branch'))}
+                className="rounded-xl border border-royal/30 bg-blue-50/70 px-3 py-1.5 text-xs font-bold text-royal hover:bg-blue-100 active:scale-98"
+              >
+                {t('field.branch')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void submit(t('field.mobile'))}
+                className="rounded-xl border border-royal/30 bg-blue-50/70 px-3 py-1.5 text-xs font-bold text-royal hover:bg-blue-100 active:scale-98"
+              >
+                {t('field.mobile')}
+              </button>
+            </div>
+          ) : null}
+
+          {/* Only when all required details are collected (ready stage): Show Generate Form */}
+          {form.engine.question === 'ready' ? (
+            <Pill onClick={() => void submit(t('generate'), false, 'generate')}>
+              {t('generate')}
+            </Pill>
+          ) : null}
+
+          {phase === 'listening' ? (
+            <div className="w-full">
+              <WaveformVisualizer active={true} label={t('listening')} />
+            </div>
+          ) : null}
+
           <div className="flex items-center justify-center gap-4">
-            <button aria-label={t('tap')} onClick={() => void onMic()} className="grid h-16 w-16 place-items-center rounded-full bg-royal text-white">
+            <button
+              aria-label={t('tap')}
+              onClick={() => void onMic()}
+              className={`relative grid h-16 w-16 place-items-center rounded-full text-white shadow-md active:scale-95 transition-all ${
+                phase === 'listening' ? 'bg-[#142e70] ring-4 ring-blue-300' : 'bg-royal'
+              }`}
+            >
               <Mic className="h-7 w-7" />
             </button>
-            {phase === 'listening' ? <Bars /> : null}
-            <span className="text-muted">{speaking ? t('speaking') : phase === 'processing' ? t('processing') : phase === 'listening' ? t('finish') : t('tap')}</span>
+            <span className="text-sm font-medium text-muted">
+              {speaking ? t('speaking') : phase === 'processing' ? t('processing') : phase === 'listening' ? t('finish') : t('tap')}
+            </span>
           </div>
-          <button className="text-base text-muted underline" onClick={() => setShowManual((open) => !open)}>
-            {t('typeInstead')}
-          </button>
+
+          {!isNumberQuestion ? (
+            <button className="text-sm text-muted underline" onClick={() => setShowManual((open) => !open)}>
+              {t('typeInstead')}
+            </button>
+          ) : null}
           {showManual ? (
             <form
               className="flex gap-2"
@@ -152,21 +348,26 @@ export function Conversation() {
                 void submit(text)
               }}
             >
-              <input value={manual} onChange={(event) => setManual(event.target.value)} placeholder={t('manualPlaceholder')} className="h-14 min-w-0 flex-1 rounded-full bg-soft px-4 outline-none focus:outline focus:outline-2 focus:outline-royal" />
-              <button className="h-14 rounded-full bg-royal px-5 font-semibold text-white">{t('send')}</button>
+              <input value={manual} onChange={(event) => setManual(event.target.value)} placeholder={t('manualPlaceholder')} className="h-14 min-w-0 flex-1 rounded-2xl bg-soft px-4 outline-none border border-line focus:outline focus:outline-2 focus:outline-royal" />
+              <button className="h-14 rounded-2xl bg-royal px-5 font-semibold text-white shadow-xs">{t('send')}</button>
             </form>
           ) : null}
         </div>
       }
     >
-      <TextButton className="mt-4 self-start px-0" onClick={() => navigate('/speak')}>
-        {t('back')}
-      </TextButton>
-      <h1 className="text-2xl font-bold">{t('appName')}</h1>
-      <ul className="mt-3 grid gap-1 text-base text-muted">
+      <AppHeader
+        onBack={() => setShowExitConfirm(true)}
+        showSpeed={true}
+        speed={speechSpeed}
+        onSpeedToggle={() => setSpeechSpeed(speechSpeed === 0.8 ? 1.0 : 0.8)}
+      />
+
+      <h1 className="mt-4 text-2xl font-bold">{t('appName')}</h1>
+      <ul className="mt-3 grid gap-1 text-sm text-muted rounded-2xl bg-soft/50 p-3 border border-line">
         {progress.map(([label, value]) => (
-          <li key={label}>
-            {label}: {value}
+          <li key={label} className="flex justify-between">
+            <span className="font-medium text-muted">{label}:</span>
+            <span className="font-semibold text-ink">{value}</span>
           </li>
         ))}
       </ul>
@@ -174,11 +375,46 @@ export function Conversation() {
       {phase === 'network' ? <p className="mt-2 text-danger">{t('network')}</p> : null}
       <div ref={scroller} className="mt-4 flex flex-1 flex-col gap-3 overflow-y-auto pb-4">
         {form.messages.map((message) => (
-          <p key={message.id} className={message.role === 'user' ? 'self-end max-w-[90%] rounded-3xl bg-soft px-4 py-3' : 'max-w-[95%] text-lg'}>
+          <p key={message.id} className={message.role === 'user' ? 'self-end max-w-[90%] rounded-2xl bg-blue-50 border border-blue-200/50 px-4 py-3 text-royal font-medium' : 'max-w-[95%] text-base text-ink'}>
             {message.text}
           </p>
         ))}
+        <div ref={bottomRef} className="h-4 shrink-0" />
       </div>
+
+      {showExitConfirm ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-line text-ink animate-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="grid h-10 w-10 place-items-center rounded-2xl bg-amber-50 border border-amber-200 shrink-0">
+                <AlertCircle className="h-6 w-6 text-amber-600" />
+              </div>
+              <h3 className="font-extrabold text-lg text-ink">
+                {(UI_STRINGS.exitTitle as Record<string, string>)[currentLang] ?? UI_STRINGS.exitTitle.en}
+              </h3>
+            </div>
+            <p className="text-sm font-medium text-slate-600 leading-relaxed mb-6">
+              {(UI_STRINGS.exitMessage as Record<string, string>)[currentLang] ?? UI_STRINGS.exitMessage.en}
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowExitConfirm(false)}
+                className="flex-1 h-12 rounded-2xl border border-line bg-slate-100 font-bold text-sm text-slate-700 hover:bg-slate-200 active:scale-98 transition-all"
+              >
+                {(UI_STRINGS.exitCancel as Record<string, string>)[currentLang] ?? UI_STRINGS.exitCancel.en}
+              </button>
+              <button
+                type="button"
+                onClick={confirmExit}
+                className="flex-1 h-12 rounded-2xl bg-danger font-bold text-sm text-white shadow-md active:scale-98 hover:bg-red-700 transition-all"
+              >
+                {(UI_STRINGS.exitConfirm as Record<string, string>)[currentLang] ?? UI_STRINGS.exitConfirm.en}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </Screen>
   )
 }
