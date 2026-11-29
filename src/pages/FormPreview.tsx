@@ -373,50 +373,35 @@ export function FormPreview() {
                 </div>
               ) : null}
 
-              {/* Withdrawal Specific: Pay Order Clause & Amount Box matching Image 4 */}
+              {/* Withdrawal Specific: Pay Order Clause & Amount Box matching Image 2 */}
               {!isDeposit ? (
-                <div className="mt-2.5 rounded-lg border border-slate-300 bg-white p-2.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="mt-2.5 rounded-lg border border-slate-400 bg-white p-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-slate-700 text-[11px]">
-                        {bText(CHALLAN_STRINGS.payClause, curLang)}
+                        {bText(CHALLAN_STRINGS.payClause, curLang)}:
                       </p>
-                      <p className="mt-0.5 font-bold italic text-slate-900 underline decoration-slate-400">
+                      <p className="mt-0.5 font-bold text-slate-900 underline decoration-slate-400">
                         {draft.amount != null ? `${amountWords(draft.amount, i18n.language)} Only` : "—"}
                       </p>
                     </div>
-                    <div className="rounded-lg border-2 border-slate-800 bg-emerald-50 px-3 py-1.5 text-right shrink-0">
-                      <span className="text-[10px] font-black uppercase text-emerald-900 block">
-                        {bText(CHALLAN_STRINGS.amountFigures, curLang)}
-                      </span>
-                      <span className="text-lg font-black text-emerald-950 font-mono">
-                        {draft.amount != null ? `₹ ${draft.amount.toLocaleString("en-IN")} /-` : "—"}
+                    <div className="rounded border-2 border-slate-800 bg-white px-3 py-1.5 text-right shrink-0">
+                      <span className="text-base font-black text-slate-900 font-mono">
+                        ₹ : {draft.amount != null ? `${draft.amount.toLocaleString("en-IN")} /-` : "—"}
                       </span>
                     </div>
                   </div>
                 </div>
               ) : null}
 
-              {/* Deposit Specific: Amount Box (Figures & Words) */}
+              {/* Deposit Specific: Total Amount in Words (matching Image 3) */}
               {isDeposit ? (
-                <div className="mt-2.5 rounded-xl border-2 border-slate-800 bg-emerald-50/60 p-2.5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900">
-                        {bText(CHALLAN_STRINGS.amountFigures, curLang)}
-                      </span>
-                      <div className="text-xl sm:text-2xl font-black text-emerald-950 font-mono">
-                        {draft.amount != null ? `₹ ${draft.amount.toLocaleString("en-IN")} /-` : "—"}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className="rounded bg-emerald-700 px-2 py-1 text-xs font-black text-white shadow-2xs">
-                        OFFICIAL COPY
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-1 text-[11px] font-bold text-emerald-900/90 italic border-t border-emerald-200/60 pt-1">
-                    {CHALLAN_STRINGS.amountWords.en}: {draft.amount != null ? `${amountWords(draft.amount, i18n.language)} Only` : "—"}
+                <div className="mt-2.5 rounded-lg border border-slate-300 bg-white p-2.5 text-xs">
+                  <span className="font-bold text-slate-700 text-[11px] block">
+                    {bText(CHALLAN_STRINGS.totalAmountWords, curLang)}:
+                  </span>
+                  <div className="mt-1 font-bold text-slate-900 border-b border-slate-400 pb-0.5">
+                    {draft.amount != null ? `${amountWords(draft.amount, i18n.language)} Only` : "—"}
                   </div>
                 </div>
               ) : null}

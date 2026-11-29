@@ -56,6 +56,7 @@ export function Conversation() {
   const [showKeypad, setShowKeypad] = useState(false)
   const [keypadInput, setKeypadInput] = useState('')
   const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const [exitTarget, setExitTarget] = useState<'/' | '/speak'>('/speak')
   const showExitConfirmRef = useRef(false)
   showExitConfirmRef.current = showExitConfirm
   const scroller = useRef<HTMLDivElement>(null)
@@ -66,7 +67,7 @@ export function Conversation() {
     setSpeaking(false)
     setShowExitConfirm(false)
     resetForm()
-    navigate('/speak')
+    navigate(exitTarget)
   }
 
   const mic = useMic((text, uncertain) => {
@@ -356,9 +357,25 @@ export function Conversation() {
       }
     >
       <AppHeader
-        onBack={() => setShowExitConfirm(true)}
+        onBack={() => {
+          setExitTarget('/speak')
+          setShowExitConfirm(true)
+        }}
+        onHome={() => {
+          setExitTarget('/')
+          setShowExitConfirm(true)
+        }}
         showSpeed={true}
         speed={speechSpeed}
+        onSpeedSelect={(val) => {
+          setSpeechSpeed(val)
+          const lastAssistant = [...form.messages].reverse().find((m) => m.role === 'assistant')
+          if (lastAssistant) {
+            stopSpeaking()
+            setSpeaking(true)
+            void speak(lastAssistant.text, i18n.language, val).finally(() => setSpeaking(false))
+          }
+        }}
         onSpeedToggle={() => setSpeechSpeed(speechSpeed === 0.8 ? 1.0 : 0.8)}
       />
 

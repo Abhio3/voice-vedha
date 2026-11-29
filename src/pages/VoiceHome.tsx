@@ -24,7 +24,7 @@ import {
   VOICE_PROMPTS,
 } from '../features/conversation/voicePrompts'
 import { useMic } from '../hooks/useMic'
-import { speak, stopSpeaking } from '../services/speech'
+import { formatSpeed, speak, SPEED_OPTIONS, stopSpeaking } from '../services/speech'
 
 type TxType = 'cash_deposit' | 'cash_withdrawal'
 
@@ -79,12 +79,28 @@ export function VoiceHome() {
     useSession()
   const [manual, setManual] = useState('')
   const [openLang, setOpenLang] = useState(false)
+  const [openSpeed, setOpenSpeed] = useState(false)
   const [isSpeakingPrompt, setIsSpeakingPrompt] = useState(false)
   const [selectedOp, setSelectedOp] = useState<TxType | null>(
     form.engine.draft.transactionType ?? null,
   )
 
   const currentLang = i18n.language.slice(0, 2)
+
+  function handleSelectSpeed(newSpeed: number) {
+    stopSpeaking()
+    setIsSpeakingPrompt(false)
+    setSpeechSpeed(newSpeed)
+    setOpenSpeed(false)
+    // Immediately speak prompt at the newly chosen speed
+    const ask =
+      (VOICE_PROMPTS.askOperation as Record<string, string>)[currentLang] ??
+      VOICE_PROMPTS.askOperation.en
+    setIsSpeakingPrompt(true)
+    void speak(ask, currentLang, newSpeed).finally(() => {
+      setIsSpeakingPrompt(false)
+    })
+  }
 
   const mic = useMic((text, uncertain) => {
     stopSpeaking()
@@ -103,7 +119,7 @@ export function VoiceHome() {
 
   const { phase, live, showManual, setShowManual } = mic
 
-  // Spoken prompt on mount asking for operation
+  // Spoken prompt on mount / language change asking for operation
   useEffect(() => {
     let active = true
     const timer = setTimeout(async () => {
@@ -121,7 +137,7 @@ export function VoiceHome() {
       stopSpeaking()
       setIsSpeakingPrompt(false)
     }
-  }, [currentLang, speechSpeed])
+  }, [currentLang])
 
   if (!selectedIds.length) return <Navigate to="/banks" replace />
 
@@ -213,19 +229,20 @@ export function VoiceHome() {
                   <span>{LANG_MAP[currentLang]?.native ?? 'English'}</span>
                 </button>
 
-                {/* Voice Speed Toggle */}
+                {/* Voice Speed Selector */}
                 <button
                   type="button"
-                  onClick={() => setSpeechSpeed(speechSpeed === 0.8 ? 1.0 : 0.8)}
-                  className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition-all border ${
-                    speechSpeed === 0.8
+                  onClick={() => setOpenSpeed(true)}
+                  className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition-all border active:scale-95 ${
+                    speechSpeed !== 1.0
                       ? 'bg-white text-royal border-white shadow-xs'
                       : 'bg-white/15 border-white/25 text-white'
                   }`}
-                  title="Voice speed"
+                  title="Playback speed"
+                  aria-label="Playback speed"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
-                  <span>{speechSpeed === 0.8 ? '0.8x' : '1.0x'}</span>
+                  <span>{formatSpeed(speechSpeed)}</span>
                 </button>
               </div>
             </div>
@@ -391,15 +408,17 @@ export function VoiceHome() {
 
                 <button
                   type="button"
-                  onClick={() => setSpeechSpeed(speechSpeed === 0.8 ? 1.0 : 0.8)}
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all border ${
-                    speechSpeed === 0.8
+                  onClick={() => setOpenSpeed(true)}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all border active:scale-95 ${
+                    speechSpeed !== 1.0
                       ? 'bg-white text-royal border-white shadow-xs'
                       : 'bg-white/15 border-white/25 text-white'
                   }`}
+                  title="Playback speed"
+                  aria-label="Playback speed"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
-                  <span>{speechSpeed === 0.8 ? '0.8x Slow' : '1.0x Normal'}</span>
+                  <span>{formatSpeed(speechSpeed)}</span>
                 </button>
               </div>
             </div>
@@ -553,43 +572,119 @@ export function VoiceHome() {
 
       {/* Language Modal */}
       {openLang ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in duration-200"
+          onClick={() => setOpenLang(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-ink">Change Language</h3>
+              <div className="flex items-center gap-2">
+                <Globe className="h-5 w-5 text-royal" />
+                <h3 className="text-lg font-bold text-ink">Change Language</h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setOpenLang(false)}
-                className="rounded-full p-1.5 text-muted hover:bg-slate-100"
+                className="rounded-full p-1.5 text-muted hover:bg-slate-100 active:scale-95 transition-all"
+                aria-label="Close"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="grid gap-2">
-              {Object.entries(LANG_MAP).map(([code, obj]) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => {
-                    stopSpeaking()
-                    void i18n.changeLanguage(code)
-                    setOpenLang(false)
-                    const ask =
-                      (VOICE_PROMPTS.askOperation as Record<string, string>)[code] ??
-                      VOICE_PROMPTS.askOperation.en
-                    void speak(ask, code, speechSpeed)
-                  }}
-                  className={`flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all ${
-                    currentLang === code
-                      ? 'border-2 border-royal bg-blue-50 text-royal font-bold'
-                      : 'border-slate-200 hover:bg-slate-50 text-ink'
-                  }`}
-                >
-                  <span className="text-base font-bold">{obj.native}</span>
-                  <span className="text-xs text-muted">({obj.label})</span>
-                </button>
-              ))}
+              {Object.entries(LANG_MAP).map(([code, obj]) => {
+                const isSelected = currentLang === code
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      stopSpeaking()
+                      void i18n.changeLanguage(code)
+                      setOpenLang(false)
+                      const ask =
+                        (VOICE_PROMPTS.askOperation as Record<string, string>)[code] ??
+                        VOICE_PROMPTS.askOperation.en
+                      void speak(ask, code, speechSpeed)
+                    }}
+                    className={`flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all active:scale-98 ${
+                      isSelected
+                        ? 'border-2 border-royal bg-blue-50 text-royal font-bold ring-1 ring-royal'
+                        : 'border-slate-200 hover:bg-slate-50 text-ink'
+                    }`}
+                  >
+                    <div>
+                      <span className="text-base font-bold block">{obj.native}</span>
+                      <span className="text-xs text-muted block">{obj.label}</span>
+                    </div>
+                    {isSelected ? <Check className="h-5 w-5 text-royal" /> : null}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Playback Speed Modal */}
+      {openSpeed ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in duration-200"
+          onClick={() => setOpenSpeed(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Volume2 className="h-5 w-5 text-royal" />
+                <h3 className="text-lg font-bold text-ink">
+                  {(UI_STRINGS.playbackSpeed as Record<string, string>)[currentLang] ?? 'Playback Speed'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpenSpeed(false)}
+                className="rounded-full p-1.5 text-muted hover:bg-slate-100 active:scale-95 transition-all"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-muted mb-3">
+              {(UI_STRINGS.chooseSpeedSub as Record<string, string>)[currentLang] ?? 'Choose preferred voice speaking speed:'}
+            </p>
+
+            <div className="grid gap-2">
+              {SPEED_OPTIONS.map((opt) => {
+                const isSelected = Math.abs(speechSpeed - opt.value) < 0.01
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleSelectSpeed(opt.value)}
+                    className={`flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all active:scale-98 ${
+                      isSelected
+                        ? 'border-2 border-royal bg-blue-50 text-royal font-bold ring-1 ring-royal'
+                        : 'border-slate-200 hover:bg-slate-50 text-ink'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="text-base font-bold">{opt.label}</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                        {opt.tag}
+                      </span>
+                    </div>
+                    {isSelected ? <Check className="h-5 w-5 text-royal" /> : null}
+                  </button>
+                )
+              })}
             </div>
           </div>
         </div>

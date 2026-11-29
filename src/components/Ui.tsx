@@ -2,10 +2,11 @@ import { ArrowLeft, Check, Delete, Globe, Home, Mic, Volume2, X } from 'lucide-r
 import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { formatSpeed, SPEED_OPTIONS } from '../services/speech'
 
 export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md md:max-w-3xl flex-col bg-white px-5 md:px-8 text-ink md:my-6 md:rounded-3xl md:border md:border-line md:shadow-xl">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md md:max-w-3xl flex-col bg-white px-3.5 sm:px-5 md:px-8 text-ink md:my-6 md:rounded-3xl md:border md:border-line md:shadow-xl">
       <div className="flex flex-1 flex-col">{children}</div>
       {footer ? <div className="sticky bottom-0 bg-white/95 backdrop-blur-sm pt-3 pb-5 shrink-0">{footer}</div> : null}
     </main>
@@ -24,24 +25,29 @@ export function AppHeader({
   onBack,
   backTo,
   showHome = true,
+  onHome,
   showLanguage = true,
   showSpeed = false,
   speed = 1.0,
   onSpeedToggle,
+  onSpeedSelect,
   title = 'Voice Vedha',
 }: {
   onBack?: () => void
   backTo?: string
   showHome?: boolean
+  onHome?: () => void
   showLanguage?: boolean
   showSpeed?: boolean
   speed?: number
   onSpeedToggle?: () => void
+  onSpeedSelect?: (speed: number) => void
   title?: string
 }) {
   const { i18n } = useTranslation()
   const navigate = useNavigate()
   const [openLang, setOpenLang] = useState(false)
+  const [openSpeed, setOpenSpeed] = useState(false)
   const currentLang = i18n.language.slice(0, 2)
   const currentObj = LANG_MAP[currentLang] || LANG_MAP.en
 
@@ -51,43 +57,51 @@ export function AppHeader({
     else navigate(-1)
   }
 
+  function handleHome() {
+    if (onHome) onHome()
+    else navigate('/')
+  }
+
   return (
     <>
-      <header className="flex items-center justify-between py-3 border-b border-line/60 bg-white sticky top-0 z-20">
-        <div className="flex items-center gap-1.5">
+      <header className="flex items-center justify-between py-2.5 sm:py-3 border-b border-line/60 bg-white sticky top-0 z-20 gap-1.5 flex-nowrap">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 min-w-0">
           {onBack || backTo ? (
             <button
               type="button"
               onClick={handleBack}
               aria-label="Go back"
-              className="grid h-9 w-9 place-items-center rounded-full hover:bg-soft text-ink active:scale-95 transition-all"
+              className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full hover:bg-soft text-ink active:scale-95 transition-all shrink-0"
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
             </button>
           ) : null}
           <button
             type="button"
-            onClick={() => (showHome ? navigate('/') : undefined)}
-            className="flex items-center gap-2 text-left"
+            onClick={() => (showHome ? handleHome() : undefined)}
+            className="flex items-center gap-1.5 sm:gap-2 text-left shrink-0"
           >
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-soft text-royal">
-              <Mic className="h-4 w-4" />
+            <span className="grid h-7 w-7 sm:h-8 sm:w-8 place-items-center rounded-full bg-soft text-royal shrink-0">
+              <Mic className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </span>
-            <span className="font-bold text-base text-ink tracking-tight">{title}</span>
+            <span className="font-bold text-sm sm:text-base text-ink tracking-tight whitespace-nowrap">
+              {title}
+            </span>
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {showSpeed && onSpeedToggle ? (
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {showSpeed && (onSpeedSelect || onSpeedToggle) ? (
             <button
               type="button"
-              onClick={onSpeedToggle}
-              className={`flex items-center gap-1 text-xs font-semibold rounded-full px-2 py-1 transition-all ${
-                speed === 0.8 ? 'bg-royal text-white shadow-2xs' : 'bg-soft text-muted hover:text-ink'
+              onClick={() => setOpenSpeed(true)}
+              aria-label="Change Playback Speed"
+              className={`flex items-center gap-1 text-xs font-semibold rounded-full px-2 py-1 transition-all active:scale-95 shrink-0 whitespace-nowrap ${
+                speed !== 1.0 ? 'bg-royal text-white shadow-2xs' : 'bg-soft text-muted hover:text-ink'
               }`}
             >
-              <Volume2 className="h-3.5 w-3.5" />
-              <span>{speed === 0.8 ? '0.8x' : '1.0x'}</span>
+              <Volume2 className="h-3.5 w-3.5 shrink-0" />
+              <span>{formatSpeed(speed)}</span>
             </button>
           ) : null}
 
@@ -96,9 +110,9 @@ export function AppHeader({
               type="button"
               onClick={() => setOpenLang(true)}
               aria-label="Change Language"
-              className="flex items-center gap-1 rounded-full bg-soft border border-line px-2.5 py-1 text-xs font-bold text-royal hover:bg-blue-50 transition-all active:scale-95 shadow-2xs"
+              className="flex items-center gap-1 rounded-full bg-soft border border-line px-2 py-1 text-xs font-bold text-royal hover:bg-blue-50 transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap"
             >
-              <Globe className="h-3.5 w-3.5" />
+              <Globe className="h-3.5 w-3.5 shrink-0" />
               <span>{currentObj.native}</span>
             </button>
           ) : null}
@@ -106,9 +120,9 @@ export function AppHeader({
           {showHome ? (
             <button
               type="button"
-              onClick={() => navigate('/')}
+              onClick={handleHome}
               title="Home / Landing Page"
-              className="grid h-8 w-8 place-items-center rounded-full hover:bg-soft text-muted hover:text-ink transition-all active:scale-95"
+              className="grid h-8 w-8 place-items-center rounded-full hover:bg-soft text-muted hover:text-ink transition-all active:scale-95 shrink-0"
             >
               <Home className="h-4 w-4" />
             </button>
@@ -176,6 +190,71 @@ export function AppHeader({
               >
                 Go to Welcome / Landing Page
               </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Playback Speed Switcher Modal */}
+      {openSpeed ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-200"
+          onClick={() => setOpenSpeed(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl border border-line animate-in slide-in-from-bottom-6 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-line">
+              <div className="flex items-center gap-2">
+                <Volume2 className="h-5 w-5 text-royal" />
+                <h3 className="font-bold text-lg text-ink">Playback Speed</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpenSpeed(false)}
+                className="grid h-8 w-8 place-items-center rounded-full bg-soft text-muted hover:text-ink active:scale-95"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-muted mt-2 mb-3">
+              Select speaking speed for voice assistance:
+            </p>
+
+            <div className="grid gap-2">
+              {SPEED_OPTIONS.map((opt) => {
+                const isSelected = Math.abs(speed - opt.value) < 0.01
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      if (onSpeedSelect) {
+                        onSpeedSelect(opt.value)
+                      } else if (onSpeedToggle) {
+                        onSpeedToggle()
+                      }
+                      setOpenSpeed(false)
+                    }}
+                    className={`flex items-center justify-between rounded-2xl px-4 py-3 text-left transition-all border active:scale-98 ${
+                      isSelected
+                        ? 'bg-blue-50/80 border-royal text-royal font-bold ring-1 ring-royal'
+                        : 'bg-soft/40 border-line/60 text-ink hover:bg-soft'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-base font-bold">{opt.label}</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                        {opt.tag}
+                      </span>
+                    </div>
+                    {isSelected ? <Check className="h-5 w-5 text-royal" /> : null}
+                  </button>
+                )
+              })}
             </div>
           </div>
         </div>

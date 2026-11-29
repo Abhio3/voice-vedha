@@ -216,6 +216,20 @@ export const UI_STRINGS = {
     mr: 'सुरू ठेवा',
     te: 'కొనసాగించు',
   },
+  playbackSpeed: {
+    en: 'Playback Speed',
+    ta: 'ஒலிவேகம்',
+    hi: 'प्लेबैक गति',
+    mr: 'प्लेबॅक गती',
+    te: 'ప్లేబ్యాక్ వేగం',
+  },
+  chooseSpeedSub: {
+    en: 'Choose preferred voice speaking speed:',
+    ta: 'குரல் பேசும் வேகத்தைத் தேர்ந்தெடுக்கவும்:',
+    hi: 'आवाज़ बोलने की गति चुनें:',
+    mr: 'आवाज बोलण्याचा वेग निवडा:',
+    te: 'వాయిస్ మాట్లాడే వేగాన్ని ఎంచుకోండి:',
+  },
 } as const
 
 export const LANG_MAP: Record<string, { native: string; label: string }> = {
