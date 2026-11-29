@@ -28,11 +28,11 @@ export const VOICE_PROMPTS = {
     te: 'మేము విన్నాము',
   },
   askOperation: {
-    en: 'Choose deposit or withdraw by tapping an option, or click the mic icon and say it.',
-    ta: 'பணம் செலுத்த வேண்டுமா அல்லது எடுக்க வேண்டுமா? விருப்பத்தைத் தேர்ந்தெடுக்கவும், அல்லது மைக் ஐகானைத் தட்டி சொல்லவும்.',
-    hi: 'पैसे जमा करने हैं या निकालने? विकल्प चुनें, या माइक आइकन पर क्लिक करके बोलें।',
-    mr: 'पैसे भरायचे आहेत की काढायचे? पर्यायावर टॅप करा, किंवा माइक आयकॉनवर क्लिक करून बोला.',
-    te: 'డబ్బు డిపాజిట్ చేయాలా లేదా విత్‌డ్రా చేయాలా? ఎంపికను ఎంచుకోండి, లేదా మైక్ ఐకాన్‌ను క్లిక్ చేసి చెప్పండి.',
+    en: 'Tap an option above, or press the mic to speak.',
+    ta: 'மேலே உள்ள விருப்பத்தைத் தட்டவும், அல்லது பேச மைக் ஐகானை அழுத்தவும்.',
+    hi: 'ऊपर दिए गए विकल्प पर टैप करें, या बोलने के लिए माइक दबाएं।',
+    mr: 'वरील पर्यायावर टॅप करा, किंवा बोलण्यासाठी माइक दाबा.',
+    te: 'పైన ఉన్న ఎంపికను నొక్కండి, లేదా మాట్లాడటానికి మైక్ నొక్కండి.',
   },
   bankSelectedGuidance: {
     en: 'Selected {bank}. Please continue to speak to move to the next step.',
@@ -96,7 +96,9 @@ export function isWithdrawalMatch(text: string): boolean {
     low.includes('எடுக்க') ||
     low.includes('எடுக்கணும்') ||
     low.includes('எடுத்தல்') ||
+    low.includes('எடுப்பு') ||
     low.includes('பணம் எடுக்க') ||
+    low.includes('பணம் எடுப்பு') ||
     low.includes('வித்ட்ரா') ||
     low.includes('nikasi') ||
     low.includes('निकासी') ||

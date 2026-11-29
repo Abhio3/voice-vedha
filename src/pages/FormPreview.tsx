@@ -1,5 +1,5 @@
-import { Download, Edit3, FileText, Printer, RotateCcw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Check, Download, Edit3, FileText, Printer, RotateCcw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { AppHeader, Screen } from '../components/Ui'
@@ -8,185 +8,11 @@ import { bankName } from '../features/banking/banks'
 import { canGenerate, formBankIds, syncQuestion, type Draft, type Field } from '../features/conversation/engine'
 import { toHistory, upsertHistory } from '../features/history/store'
 import { amountWords } from '../features/pdf/amountWords'
+import { bText, CHALLAN_STRINGS, computeDenominations } from '../features/pdf/challan'
 import { buildPdf, loadFonts, type PdfInput, type PdfRow } from '../features/pdf/generate'
 import { stopSpeaking } from '../services/speech'
 
 const LOCALE: Record<string, string> = { en: 'en-IN', ta: 'ta-IN', hi: 'hi-IN', mr: 'mr-IN', te: 'te-IN' }
-
-const CHALLAN_STRINGS = {
-  depositTitle: {
-    en: 'CASH DEPOSIT (PAY-IN SLIP)',
-    ta: 'பணம் செலுத்தும் படிவம்',
-    hi: 'रोकड़ जमा पर्ची',
-    mr: 'रोख भरणा पावती',
-    te: 'నగదు డిపాజిట్ స్లిప్',
-  },
-  withdrawalTitle: {
-    en: 'SAVINGS BANK WITHDRAWAL FORM',
-    ta: 'சேமிப்பு வங்கி பணம் எடுக்கும் படிவம்',
-    hi: 'बचत बैंक आहरण फॉर्म',
-    mr: 'बचत बँक पैसे काढण्याचा अर्ज',
-    te: 'పొదుపు బ్యాంకు నగదు విత్‌డ్రా ఫారమ్',
-  },
-  branch: {
-    en: 'Branch',
-    ta: 'கிளை',
-    hi: 'शाखा',
-    mr: 'शाखा',
-    te: 'శాఖ',
-  },
-  date: {
-    en: 'Date',
-    ta: 'தேதி',
-    hi: 'दिनांक',
-    mr: 'दिनांक',
-    te: 'తేదీ',
-  },
-  accountNo: {
-    en: 'Credit Account Number',
-    ta: 'வரவு கணக்கு எண்',
-    hi: 'जमा खाता संख्या',
-    mr: 'खाते क्रमांक',
-    te: 'ఖాతా సంఖ్య',
-  },
-  sbAccNo: {
-    en: 'Savings Bank Account No.',
-    ta: 'சேமிப்பு கணக்கு எண்',
-    hi: 'बचत खाता संख्या',
-    mr: 'बचत खाते क्रमांक',
-    te: 'పొదుపు ఖాతా సంఖ్య',
-  },
-  holder: {
-    en: 'Name of Account Holder / Credit of',
-    ta: 'கணக்கு வைத்திருப்பவர் பெயர்',
-    hi: 'खाताधारक का नाम',
-    mr: 'खातेदाराचे नाव',
-    te: 'ఖాతాదారు పేరు',
-  },
-  mobile: {
-    en: 'Mobile No.',
-    ta: 'அலைபேசி எண்',
-    hi: 'मोबाइल नंबर',
-    mr: 'मोबाईल नंबर',
-    te: 'మొబైల్ నంబర్',
-  },
-  pan: {
-    en: 'PAN / GIR No. (Mandatory for ₹50,000 & above)',
-    ta: 'பான் எண் (₹50,000 மற்றும் அதற்கு மேல் கட்டாயம்)',
-    hi: 'पैन नंबर (₹50,000 या अधिक के लिए अनिवार्य)',
-    mr: 'पॅन क्रमांक (₹50,000 आणि त्याहून अधिकसाठी अनिवार्य)',
-    te: 'పాన్ నంబర్ (₹50,000 మరియు అంతకంటే ఎక్కువ తప్పనిసరి)',
-  },
-  amountFigures: {
-    en: 'Total Amount',
-    ta: 'மொத்த தொகை',
-    hi: 'कुल राशि',
-    mr: 'एकूण रक्कम',
-    te: 'మొత్తం',
-  },
-  amountWords: {
-    en: 'Rupees (in words)',
-    ta: 'ரூபாய் (சொற்களில்)',
-    hi: 'रुपये (शब्दों में)',
-    mr: 'रुपये (अक्षरी)',
-    te: 'రూపాయలు (అక్షరాల్లో)',
-  },
-  withdrawalNotice: {
-    en: 'This form is not a Cheque. Payment will be refused if pass book is not produced with it.',
-    ta: 'இந்த படிவம் காசோலை அல்ல. பாஸ்புக் சமர்ப்பிக்கப்படாவிட்டால் பணம் வழங்கப்படாது.',
-    hi: 'यह फॉर्म चेक नहीं है। यदि इसके साथ पासबुक प्रस्तुत नहीं की गई तो भुगतान अस्वीकार कर दिया जाएगा।',
-    mr: 'हा फॉर्म चेक नाही. यासोबत पासबुक सादर न केल्यास पैसे दिले जाणार नाहीत.',
-    te: 'ఈ ఫారమ్ చెక్ కాదు. దీనితో పాటు పాస్‌బుక్ చూపించకపోతే నగదు చెల్లించబడదు.',
-  },
-  payClause: {
-    en: 'Please pay self / ourselves the sum of Rupees',
-    ta: 'எனக்கு / எங்களுக்கு ரூபாய் வழங்கவும்:',
-    hi: 'कृपया मुझे / हमें यह राशि प्रदान करें:',
-    mr: 'कृपया मला / आम्हाला ही रक्कम द्या:',
-    te: 'దయచేసి నాకు / మాకు ఈ మొత్తాన్ని చెల్లించండి:',
-  },
-  signatureDepositor: {
-    en: 'Signature of Depositor',
-    ta: 'செலுத்துபவர் கையொப்பம்',
-    hi: 'जमाकर्ता के हस्ताक्षर',
-    mr: 'भरणाऱ्याची सही',
-    te: 'డిపాజిటర్ సంతకం',
-  },
-  signatureHolder: {
-    en: 'Signature of Account Holder(s)',
-    ta: 'கணக்கு வைத்துள்ளவர் கையொப்பம்',
-    hi: 'खाताधारक के हस्ताक्षर',
-    mr: 'खातेदाराची सही',
-    te: 'ఖాతాదారు సంతకం',
-  },
-  officeUse: {
-    en: 'FOR OFFICE USE ONLY',
-    ta: 'அலுவலக பயன்பாட்டிற்கு மட்டும்',
-    hi: 'केवल कार्यालय उपयोग के लिए',
-    mr: 'फक्त कार्यालयीन वापरासाठी',
-    te: 'కార్యాలయ ఉపయోగం కోసం మాత్రమే',
-  },
-  cashier: {
-    en: 'Cashier',
-    ta: 'காசாளர்',
-    hi: 'रोकड़िया / कैशियर',
-    mr: 'कॅशियर',
-    te: 'క్యాషియర్',
-  },
-  officer: {
-    en: 'Passing Officer',
-    ta: 'செலுத்தும் அதிகாரி',
-    hi: 'अधिकारी',
-    mr: 'अधिकारी',
-    te: 'అధికారి',
-  },
-  denominations: {
-    en: 'Denomination',
-    ta: 'நோட்டுகள்',
-    hi: 'नोट',
-    mr: 'नोटा',
-    te: 'నోట్లు',
-  },
-  pieces: {
-    en: 'Pieces',
-    ta: 'எண்ணிக்கை',
-    hi: 'संख्या',
-    mr: 'संख्या',
-    te: 'సంఖ్య',
-  },
-  total: {
-    en: 'Total',
-    ta: 'மொத்தம்',
-    hi: 'कुल',
-    mr: 'एकूण',
-    te: 'మొత్తం',
-  },
-} as const
-
-function bText(item: { en: string; [k: string]: string }, curLang: string) {
-  if (curLang === "en" || !item[curLang] || item[curLang] === item.en) return item.en;
-  return `${item.en} / ${item[curLang]}`;
-}
-
-function computeDenominations(amount?: number) {
-  const notes = [2000, 500, 200, 100, 50, 20, 10]
-  if (!amount || amount <= 0) {
-    return {
-      rows: notes.map((val) => ({ val, count: 0, total: 0 })),
-      coins: 0,
-      totalCount: 0,
-    }
-  }
-  let rem = amount
-  let totalCount = 0
-  const rows = notes.map((val) => {
-    const count = Math.floor(rem / val)
-    rem %= val
-    totalCount += count
-    return { val, count, total: count * val }
-  })
-  return { rows, coins: rem, totalCount }
-}
 
 function rows(draft: Draft, t: (key: string) => string): PdfRow[] {
   const line = (field: Field, label: string, value?: string, show = true) => {
@@ -208,12 +34,41 @@ export function FormPreview() {
   const { banks, selectedIds, form, setForm, resetForm } = useSession()
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
+  const editSectionRef = useRef<HTMLDivElement>(null)
+  const firstInputRef = useRef<HTMLInputElement>(null)
   const draft = form.engine.draft
   const bankIds = formBankIds(form.engine, selectedIds)
 
   useEffect(() => {
     stopSpeaking()
   }, [])
+
+  function openEdit() {
+    setEditing(true)
+    setTimeout(() => {
+      if (editSectionRef.current) {
+        editSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        firstInputRef.current?.focus()
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+    }, 60)
+  }
+
+  function saveEdit() {
+    setEditing(false)
+    setTimeout(() => {
+      document.getElementById('print-root')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 60)
+  }
+
+  function toggleEditing() {
+    if (editing) {
+      saveEdit()
+    } else {
+      openEdit()
+    }
+  }
 
   if (!selectedIds.length) return <Navigate to="/banks" replace />
 
@@ -226,19 +81,35 @@ export function FormPreview() {
 
   function inputFor(bank: string): PdfInput {
     const when = new Date(`${draft.date}T00:00:00`).toLocaleDateString(LOCALE[i18n.language] ?? 'en-IN')
+    const [yyyy, mm, dd] = (draft.date || '2026-11-28').split('-')
+    const dateDigits = [...(dd ?? '28').padStart(2, '0').split(''), ...(mm ?? '11').padStart(2, '0').split(''), ...(yyyy ?? '2026').split('')]
+    const accDigits = (draft.accountNumber || '').padEnd(14, ' ').slice(0, 14).split('')
+    const denoms = computeDenominations(draft.amount)
+
     return {
+      bank,
+      transactionType: draft.transactionType,
+      branch: draft.branch,
+      date: draft.date || when,
+      dateDigits,
+      accountNumber: draft.accountNumber,
+      accountDigits: accDigits,
+      holderName: draft.accountHolderName,
+      mobile: draft.mobile,
+      pan: draft.pan,
+      amount: draft.amount != null ? draft.amount.toLocaleString('en-IN') : '',
+      numericAmount: draft.amount,
+      words: draft.amount != null ? amountWords(draft.amount, i18n.language) : '',
+      denominations: denoms,
+      lang: i18n.language,
       title: t('appName'),
       disclaimer: t('pdf.demo'),
       bankLabel: t('pdf.bank'),
-      bank,
       serviceLabel: t('pdf.service'),
       service: t(draft.transactionType === 'cash_deposit' ? 'field.deposit' : 'field.withdrawal'),
       dateLabel: t('pdf.date'),
-      date: when,
       amountLabel: t('pdf.amount'),
-      amount: draft.amount != null ? `₹${draft.amount.toLocaleString('en-IN')}` : '',
       wordsLabel: t('pdf.words'),
-      words: draft.amount != null ? amountWords(draft.amount, i18n.language) : '',
       rows: rows(draft, t),
       signature: t('pdf.signature'),
       signHere: t('pdf.signHere'),
@@ -300,10 +171,14 @@ export function FormPreview() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setEditing((open) => !open)}
-              className="flex-1 flex items-center justify-center gap-1.5 h-10 rounded-xl border border-line bg-white text-xs font-bold text-ink shadow-2xs hover:bg-slate-50 active:scale-98 transition-all"
+              onClick={toggleEditing}
+              className={`flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl border text-xs font-bold shadow-2xs active:scale-98 transition-all ${
+                editing
+                  ? 'bg-royal text-white border-royal shadow-sm ring-2 ring-blue-300'
+                  : 'border-line bg-white text-ink hover:bg-slate-50'
+              }`}
             >
-              <Edit3 className="h-3.5 w-3.5 text-royal" />
+              {editing ? <Check className="h-4 w-4" /> : <Edit3 className="h-3.5 w-3.5 text-royal" />}
               <span>{editing ? t('done') : t('edit')}</span>
             </button>
             <button
@@ -312,7 +187,7 @@ export function FormPreview() {
                 resetForm()
                 navigate('/speak')
               }}
-              className="flex-1 flex items-center justify-center gap-1.5 h-10 rounded-xl border border-line bg-white text-xs font-bold text-ink shadow-2xs hover:bg-slate-50 active:scale-98 transition-all"
+              className="flex-1 flex items-center justify-center gap-1.5 h-11 rounded-xl border border-line bg-white text-xs font-bold text-ink shadow-2xs hover:bg-slate-50 active:scale-98 transition-all"
             >
               <RotateCcw className="h-3.5 w-3.5 text-royal" />
               <span>{t('startAnother')}</span>
@@ -323,7 +198,7 @@ export function FormPreview() {
     >
       <div className="no-print">
         <div className="flex items-center justify-between">
-          <AppHeader backTo="/talk" />
+          <AppHeader backTo="/talk" showHome={false} />
           <button
             type="button"
             onClick={() => window.print()}
@@ -356,31 +231,79 @@ export function FormPreview() {
       </div>
 
       {editing ? (
-        <div className="no-print mt-3 mb-3 grid gap-2.5 rounded-2xl border border-line bg-soft/50 p-3 text-xs">
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.amount')}
-            <input value={draft.amount ?? ''} onChange={(event) => update({ amount: Number(event.target.value) || undefined, amountConfirmed: !!Number(event.target.value) })} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" inputMode="decimal" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.name')}
-            <input value={draft.accountHolderName ?? ''} placeholder={t('ph.name')} onChange={(event) => update({ accountHolderName: event.target.value }, 'name')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.account')}
-            <input value={draft.accountNumber ?? ''} placeholder={t('ph.account')} onChange={(event) => update({ accountNumber: event.target.value, accountConfirmed: !!event.target.value }, 'account')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.branch')}
-            <input value={draft.branch ?? ''} placeholder={t('ph.branch')} onChange={(event) => update({ branch: event.target.value }, 'branch')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.mobile')}
-            <input value={draft.mobile ?? ''} placeholder={t('ph.mobile')} onChange={(event) => update({ mobile: event.target.value }, 'mobile')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
-          <label className="grid gap-1 font-semibold text-muted">
-            {t('field.pan')}
-            <input value={draft.pan ?? ''} placeholder={t('ph.pan')} onChange={(event) => update({ pan: event.target.value.toUpperCase() }, 'pan')} className="h-10 rounded-xl border border-line bg-white px-3 font-bold text-ink" />
-          </label>
+        <div
+          ref={editSectionRef}
+          className="no-print mt-3 mb-4 rounded-3xl border-2 border-royal/40 bg-blue-50/60 p-4 shadow-md animate-in fade-in slide-in-from-top-4 duration-200"
+        >
+          <div className="flex items-center gap-2 pb-2.5 mb-3 border-b border-blue-200/80 font-bold text-sm text-royal">
+            <Edit3 className="h-4 w-4" />
+            <span>{t('edit')}</span>
+          </div>
+
+          <div className="grid gap-2.5 text-xs">
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.amount')}
+              <input
+                ref={firstInputRef}
+                value={draft.amount ?? ''}
+                onChange={(event) =>
+                  update({
+                    amount: Number(event.target.value) || undefined,
+                    amountConfirmed: !!Number(event.target.value),
+                  })
+                }
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+                inputMode="decimal"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.name')}
+              <input
+                value={draft.accountHolderName ?? ''}
+                placeholder={t('ph.name')}
+                onChange={(event) => update({ accountHolderName: event.target.value }, 'name')}
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.account')}
+              <input
+                value={draft.accountNumber ?? ''}
+                placeholder={t('ph.account')}
+                onChange={(event) =>
+                  update({ accountNumber: event.target.value, accountConfirmed: !!event.target.value }, 'account')
+                }
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.branch')}
+              <input
+                value={draft.branch ?? ''}
+                placeholder={t('ph.branch')}
+                onChange={(event) => update({ branch: event.target.value }, 'branch')}
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.mobile')}
+              <input
+                value={draft.mobile ?? ''}
+                placeholder={t('ph.mobile')}
+                onChange={(event) => update({ mobile: event.target.value }, 'mobile')}
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+            <label className="grid gap-1 font-semibold text-slate-700">
+              {t('field.pan')}
+              <input
+                value={draft.pan ?? ''}
+                placeholder={t('ph.pan')}
+                onChange={(event) => update({ pan: event.target.value.toUpperCase() }, 'pan')}
+                className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold text-ink outline-none focus:border-royal focus:ring-2 focus:ring-blue-200 transition-all"
+              />
+            </label>
+          </div>
         </div>
       ) : null}
 
@@ -531,50 +454,35 @@ export function FormPreview() {
                 </div>
               ) : null}
 
-              {/* Withdrawal Specific: Pay Order Clause & Amount Box matching Image 4 */}
+              {/* Withdrawal Specific: Pay Order Clause & Amount Box matching Image 2 */}
               {!isDeposit ? (
-                <div className="mt-2.5 rounded-lg border border-slate-300 bg-white p-2.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="mt-2.5 rounded-lg border border-slate-400 bg-white p-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-slate-700 text-[11px]">
-                        {bText(CHALLAN_STRINGS.payClause, curLang)}
+                        {bText(CHALLAN_STRINGS.payClause, curLang)}:
                       </p>
-                      <p className="mt-0.5 font-bold italic text-slate-900 underline decoration-slate-400">
+                      <p className="mt-0.5 font-bold text-slate-900 underline decoration-slate-400">
                         {draft.amount != null ? `${amountWords(draft.amount, i18n.language)} Only` : "—"}
                       </p>
                     </div>
-                    <div className="rounded-lg border-2 border-slate-800 bg-emerald-50 px-3 py-1.5 text-right shrink-0">
-                      <span className="text-[10px] font-black uppercase text-emerald-900 block">
-                        {bText(CHALLAN_STRINGS.amountFigures, curLang)}
-                      </span>
-                      <span className="text-lg font-black text-emerald-950 font-mono">
-                        {draft.amount != null ? `₹ ${draft.amount.toLocaleString("en-IN")} /-` : "—"}
+                    <div className="rounded border-2 border-slate-800 bg-white px-3 py-1.5 text-right shrink-0">
+                      <span className="text-base font-black text-slate-900 font-mono">
+                        ₹ : {draft.amount != null ? `${draft.amount.toLocaleString("en-IN")} /-` : "—"}
                       </span>
                     </div>
                   </div>
                 </div>
               ) : null}
 
-              {/* Deposit Specific: Amount Box (Figures & Words) */}
+              {/* Deposit Specific: Total Amount in Words (matching Image 3) */}
               {isDeposit ? (
-                <div className="mt-2.5 rounded-xl border-2 border-slate-800 bg-emerald-50/60 p-2.5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900">
-                        {bText(CHALLAN_STRINGS.amountFigures, curLang)}
-                      </span>
-                      <div className="text-xl sm:text-2xl font-black text-emerald-950 font-mono">
-                        {draft.amount != null ? `₹ ${draft.amount.toLocaleString("en-IN")} /-` : "—"}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className="rounded bg-emerald-700 px-2 py-1 text-xs font-black text-white shadow-2xs">
-                        OFFICIAL COPY
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-1 text-[11px] font-bold text-emerald-900/90 italic border-t border-emerald-200/60 pt-1">
-                    {CHALLAN_STRINGS.amountWords.en}: {draft.amount != null ? `${amountWords(draft.amount, i18n.language)} Only` : "—"}
+                <div className="mt-2.5 rounded-lg border border-slate-300 bg-white p-2.5 text-xs">
+                  <span className="font-bold text-slate-700 text-[11px] block">
+                    {bText(CHALLAN_STRINGS.totalAmountWords, curLang)}:
+                  </span>
+                  <div className="mt-1 font-bold text-slate-900 border-b border-slate-400 pb-0.5">
+                    {draft.amount != null ? `${amountWords(draft.amount, i18n.language)} Only` : "—"}
                   </div>
                 </div>
               ) : null}

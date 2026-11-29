@@ -61,7 +61,7 @@ async function fetchGoogleIndicTts(text, lang) {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
       },
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(1200),
     })
     if (res.ok) {
       const bytes = Buffer.from(await res.arrayBuffer())
@@ -100,7 +100,7 @@ async function geminiSpeak(text, lang) {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.timeout(1500),
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
@@ -385,9 +385,10 @@ export async function handleApi(req, res) {
       return
     }
     try {
-      let audio = await geminiSpeak(text, body.language || 'en')
+      const lang = body.language || body.lang || 'en'
+      let audio = await geminiSpeak(text, lang)
       if (!audio && key) {
-        const preferred = TTS_CODES[body.language] || 'auto'
+        const preferred = TTS_CODES[lang] || 'auto'
         audio = await tts(text, preferred)
         if (!audio && preferred !== 'auto') audio = await tts(text, 'auto')
       }

@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { WaveformVisualizer } from '../components/Ui'
+import { WaveformVisualizer, SpeedModal } from '../components/Ui'
 import { useSession } from '../context/Session'
 import { bankName } from '../features/banking/banks'
 import {
@@ -24,7 +24,7 @@ import {
   VOICE_PROMPTS,
 } from '../features/conversation/voicePrompts'
 import { useMic } from '../hooks/useMic'
-import { speak, stopSpeaking } from '../services/speech'
+import { formatSpeed, speak, stopSpeaking } from '../services/speech'
 
 type TxType = 'cash_deposit' | 'cash_withdrawal'
 
@@ -56,7 +56,7 @@ const OP_DATA: Record<
   cash_withdrawal: {
     icon: ArrowUpFromLine,
     native: {
-      ta: 'பணம் எடுத்தல் (Withdrawal)',
+      ta: 'பணம் எடுப்பு (Withdrawal)',
       en: 'Cash Withdrawal',
       hi: 'नकद निकासी (Withdrawal)',
       mr: 'पैसे काढणे (Withdrawal)',
@@ -79,12 +79,28 @@ export function VoiceHome() {
     useSession()
   const [manual, setManual] = useState('')
   const [openLang, setOpenLang] = useState(false)
+  const [openSpeed, setOpenSpeed] = useState(false)
   const [isSpeakingPrompt, setIsSpeakingPrompt] = useState(false)
   const [selectedOp, setSelectedOp] = useState<TxType | null>(
     form.engine.draft.transactionType ?? null,
   )
 
   const currentLang = i18n.language.slice(0, 2)
+
+  function handleSelectSpeed(newSpeed: number) {
+    stopSpeaking()
+    setIsSpeakingPrompt(false)
+    setSpeechSpeed(newSpeed)
+    setOpenSpeed(false)
+    // Immediately speak prompt at the newly chosen speed
+    const ask =
+      (VOICE_PROMPTS.askOperation as Record<string, string>)[currentLang] ??
+      VOICE_PROMPTS.askOperation.en
+    setIsSpeakingPrompt(true)
+    void speak(ask, currentLang, newSpeed).finally(() => {
+      setIsSpeakingPrompt(false)
+    })
+  }
 
   const mic = useMic((text, uncertain) => {
     stopSpeaking()
@@ -103,7 +119,7 @@ export function VoiceHome() {
 
   const { phase, live, showManual, setShowManual } = mic
 
-  // Spoken prompt on mount asking for operation
+  // Spoken prompt on mount / language change asking for operation
   useEffect(() => {
     let active = true
     const timer = setTimeout(async () => {
@@ -121,7 +137,7 @@ export function VoiceHome() {
       stopSpeaking()
       setIsSpeakingPrompt(false)
     }
-  }, [currentLang, speechSpeed])
+  }, [currentLang])
 
   if (!selectedIds.length) return <Navigate to="/banks" replace />
 
@@ -134,9 +150,15 @@ export function VoiceHome() {
       engine: {
         ...form.engine,
         question: 'service',
+        draft: {
+          ...form.engine.draft,
+          transactionType: op,
+        },
       },
     })
-    const text = op === 'cash_deposit' ? 'Cash Deposit' : 'Cash Withdrawal'
+    const text =
+      (OP_DATA[op]?.native as Record<string, string>)[currentLang] ??
+      (op === 'cash_deposit' ? 'Cash Deposit' : 'Cash Withdrawal')
     setPending({ id: crypto.randomUUID(), text, uncertain: false })
     navigate('/talk')
   }
@@ -187,45 +209,46 @@ export function VoiceHome() {
       <div className="md:hidden">
         <main className="mx-auto flex min-h-dvh w-full flex-col bg-royal text-ink select-none">
           {/* Top Royal Blue Section (Step 2 of 3) */}
-          <div className="pt-4 pb-4 px-5 text-white">
-            <div className="flex items-center justify-between">
+          <div className="pt-3 pb-2 px-4 sm:px-5 text-white">
+            <div className="flex items-center justify-between gap-1.5 flex-nowrap">
               <button
                 type="button"
                 onClick={() => navigate('/banks')}
                 aria-label="Back to banks"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 border border-white/20 text-white active:scale-95 transition-all shadow-xs"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 border border-white/20 text-white active:scale-95 transition-all shadow-xs shrink-0"
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
 
-              <span className="text-sm font-extrabold tracking-wide text-white">
+              <span className="text-sm font-extrabold tracking-wide text-white whitespace-nowrap">
                 {(UI_STRINGS.step2of3 as Record<string, string>)[currentLang] ?? 'Step 2 of 3'}
               </span>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {/* Language Switcher Pill */}
                 <button
                   type="button"
                   onClick={() => setOpenLang(true)}
-                  className="flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-3 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95 transition-all"
+                  className="flex items-center gap-1 rounded-full bg-white/15 border border-white/25 px-2.5 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95 transition-all shrink-0"
                 >
                   <Globe className="h-3.5 w-3.5" />
                   <span>{LANG_MAP[currentLang]?.native ?? 'English'}</span>
                 </button>
 
-                {/* Voice Speed Toggle */}
+                {/* Voice Speed Selector */}
                 <button
                   type="button"
-                  onClick={() => setSpeechSpeed(speechSpeed === 0.8 ? 1.0 : 0.8)}
-                  className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition-all border ${
-                    speechSpeed === 0.8
+                  onClick={() => setOpenSpeed(true)}
+                  className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition-all border active:scale-95 shrink-0 ${
+                    speechSpeed !== 1.0
                       ? 'bg-white text-royal border-white shadow-xs'
                       : 'bg-white/15 border-white/25 text-white'
                   }`}
-                  title="Voice speed"
+                  title="Playback speed"
+                  aria-label="Playback speed"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
-                  <span>{speechSpeed === 0.8 ? '0.8x' : '1.0x'}</span>
+                  <span>{formatSpeed(speechSpeed)}</span>
                 </button>
               </div>
             </div>
@@ -314,22 +337,68 @@ export function VoiceHome() {
 
             {/* Voice Dictation Area */}
             <div className="my-auto py-3 flex flex-col items-center text-center">
-              <button
-                aria-label={t('tap')}
-                onClick={() => void onMic()}
-                className={`relative grid h-28 w-28 place-items-center rounded-full text-white shadow-lg transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-royal ${
-                  phase === 'listening'
-                    ? 'bg-[#142e70] ring-8 ring-blue-200/60'
-                    : 'bg-royal hover:bg-[#142e70]'
-                }`}
-              >
-                {phase === 'listening' ? (
-                  <span className="absolute inset-0 rounded-full bg-royal animate-ping opacity-30" />
-                ) : null}
-                <Mic className="h-12 w-12 relative z-10" strokeWidth={2} />
-              </button>
+              {/* Guidance Badge */}
+              {isSpeakingPrompt ? (
+                <div className="mb-3 flex items-center gap-1.5 rounded-full bg-blue-100 text-royal px-3.5 py-1 text-xs font-bold border border-blue-200 animate-pulse">
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>
+                    {currentLang === 'ta'
+                      ? 'வழிகாட்டுதலைக் கேளுங்கள்...'
+                      : currentLang === 'hi'
+                        ? 'निर्देश सुनें...'
+                        : 'Listening to instruction...'}
+                  </span>
+                </div>
+              ) : phase !== 'listening' ? (
+                <div className="mb-3 flex items-center gap-1.5 rounded-full bg-royal text-white px-3.5 py-1 text-xs font-bold shadow-md animate-bounce border border-white/30">
+                  <span className="inline-block h-2 w-2 rounded-full bg-amber-300 animate-ping" />
+                  <span>
+                    {(UI_STRINGS.pressToSpeak as Record<string, string>)[currentLang] ??
+                      'Press mic to speak'}
+                  </span>
+                </div>
+              ) : null}
 
-              <p className="text-base font-extrabold mt-3 text-ink max-w-[280px]">
+              {/* Mic Button with Heartbeat + Booming Rings */}
+              <div className="relative flex items-center justify-center p-4">
+                {/* Booming concentric ripple rings (when ready to speak) */}
+                {!isSpeakingPrompt && phase !== 'listening' ? (
+                  <>
+                    <span className="absolute h-28 w-28 rounded-full bg-royal/20 mic-boom-ring-1 pointer-events-none" />
+                    <span className="absolute h-28 w-28 rounded-full bg-royal/15 mic-boom-ring-2 pointer-events-none" />
+                    <span className="absolute h-28 w-28 rounded-full bg-royal/10 mic-boom-ring-3 pointer-events-none" />
+                  </>
+                ) : null}
+
+                {/* Active listening ping rings */}
+                {phase === 'listening' ? (
+                  <>
+                    <span className="absolute h-28 w-28 rounded-full bg-blue-400 animate-ping opacity-40 pointer-events-none" />
+                    <span className="absolute h-32 w-32 rounded-full bg-blue-200 animate-pulse opacity-40 pointer-events-none" />
+                  </>
+                ) : null}
+
+                <button
+                  aria-label={t('tap')}
+                  onClick={() => void onMic()}
+                  className={`relative grid h-28 w-28 place-items-center rounded-full text-white shadow-xl transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-royal z-10 ${
+                    phase === 'listening'
+                      ? 'bg-[#142e70] ring-8 ring-blue-300/70 scale-105'
+                      : !isSpeakingPrompt
+                        ? 'bg-royal hover:bg-[#142e70] mic-heartbeat'
+                        : 'bg-royal/90'
+                  }`}
+                >
+                  <Mic
+                    className={`h-12 w-12 relative z-10 transition-transform ${
+                      !isSpeakingPrompt && phase !== 'listening' ? 'mic-icon-beat' : ''
+                    }`}
+                    strokeWidth={2}
+                  />
+                </button>
+              </div>
+
+              <p className="text-base font-extrabold mt-2 text-ink max-w-[280px]">
                 {status ||
                   ((UI_STRINGS.tapOrSpeakOp as Record<string, string>)[currentLang] ??
                     'Tap an option above or press mic to speak')}
@@ -391,15 +460,17 @@ export function VoiceHome() {
 
                 <button
                   type="button"
-                  onClick={() => setSpeechSpeed(speechSpeed === 0.8 ? 1.0 : 0.8)}
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all border ${
-                    speechSpeed === 0.8
+                  onClick={() => setOpenSpeed(true)}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all border active:scale-95 ${
+                    speechSpeed !== 1.0
                       ? 'bg-white text-royal border-white shadow-xs'
                       : 'bg-white/15 border-white/25 text-white'
                   }`}
+                  title="Playback speed"
+                  aria-label="Playback speed"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
-                  <span>{speechSpeed === 0.8 ? '0.8x Slow' : '1.0x Normal'}</span>
+                  <span>{formatSpeed(speechSpeed)}</span>
                 </button>
               </div>
             </div>
@@ -470,28 +541,73 @@ export function VoiceHome() {
 
           {/* Desktop Voice Control Card */}
           <div className="p-8 bg-white rounded-3xl shadow-xl border border-slate-200/80 flex flex-col items-center text-center">
-            <button
-              aria-label={t('tap')}
-              onClick={() => void onMic()}
-              className={`relative grid h-36 w-36 place-items-center rounded-full text-white shadow-xl transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-royal ${
-                phase === 'listening'
-                  ? 'bg-[#142e70] ring-8 ring-blue-200/60'
-                  : 'bg-royal hover:bg-[#142e70]'
-              }`}
-            >
-              {phase === 'listening' ? (
-                <span className="absolute inset-0 rounded-full bg-royal animate-ping opacity-30" />
-              ) : null}
-              <Mic className="h-16 w-16 relative z-10" strokeWidth={2} />
-            </button>
+            {/* Guidance Badge */}
+            {isSpeakingPrompt ? (
+              <div className="mb-4 flex items-center gap-2 rounded-full bg-blue-100 text-royal px-4 py-1.5 text-xs font-bold border border-blue-200 animate-pulse">
+                <Volume2 className="h-4 w-4" />
+                <span>
+                  {currentLang === 'ta'
+                    ? 'வழிகாட்டுதலைக் கேளுங்கள்...'
+                    : currentLang === 'hi'
+                      ? 'निर्देश सुनें...'
+                      : 'Listening to instruction...'}
+                </span>
+              </div>
+            ) : phase !== 'listening' ? (
+              <div className="mb-4 flex items-center gap-2 rounded-full bg-royal text-white px-4 py-1.5 text-xs font-bold shadow-md animate-bounce border border-white/30">
+                <span className="inline-block h-2 w-2 rounded-full bg-amber-300 animate-ping" />
+                <span>
+                  {(UI_STRINGS.pressToSpeak as Record<string, string>)[currentLang] ??
+                    'Press mic to speak'}
+                </span>
+              </div>
+            ) : null}
 
-            <p className="text-xl font-extrabold mt-4 text-ink">
+            {/* Desktop Mic Button with Heartbeat + Booming Rings */}
+            <div className="relative flex items-center justify-center p-6">
+              {!isSpeakingPrompt && phase !== 'listening' ? (
+                <>
+                  <span className="absolute h-36 w-36 rounded-full bg-royal/20 mic-boom-ring-1 pointer-events-none" />
+                  <span className="absolute h-36 w-36 rounded-full bg-royal/15 mic-boom-ring-2 pointer-events-none" />
+                  <span className="absolute h-36 w-36 rounded-full bg-royal/10 mic-boom-ring-3 pointer-events-none" />
+                </>
+              ) : null}
+
+              {phase === 'listening' ? (
+                <>
+                  <span className="absolute h-36 w-36 rounded-full bg-blue-400 animate-ping opacity-40 pointer-events-none" />
+                  <span className="absolute h-40 w-40 rounded-full bg-blue-200 animate-pulse opacity-40 pointer-events-none" />
+                </>
+              ) : null}
+
+              <button
+                aria-label={t('tap')}
+                onClick={() => void onMic()}
+                className={`relative grid h-36 w-36 place-items-center rounded-full text-white shadow-2xl transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-royal z-10 ${
+                  phase === 'listening'
+                    ? 'bg-[#142e70] ring-8 ring-blue-300/70 scale-105'
+                    : !isSpeakingPrompt
+                      ? 'bg-royal hover:bg-[#142e70] mic-heartbeat'
+                      : 'bg-royal/90'
+                }`}
+              >
+                <Mic
+                  className={`h-16 w-16 relative z-10 transition-transform ${
+                    !isSpeakingPrompt && phase !== 'listening' ? 'mic-icon-beat' : ''
+                  }`}
+                  strokeWidth={2}
+                />
+              </button>
+            </div>
+
+            <p className="text-xl font-extrabold mt-3 text-ink">
               {status ||
                 (selectedOp
                   ? currentLang === 'ta'
                     ? 'தொகை மற்றும் கணக்கு எண்ணைப் பேசவும்'
                     : 'Speak amount and account number'
-                  : t('tap'))}
+                  : ((UI_STRINGS.tapOrSpeakOp as Record<string, string>)[currentLang] ??
+                    'Tap an option above or press mic to speak'))}
             </p>
 
             {phase === 'listening' ? (
@@ -553,47 +669,72 @@ export function VoiceHome() {
 
       {/* Language Modal */}
       {openLang ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in duration-200"
+          onClick={() => setOpenLang(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-ink">Change Language</h3>
+              <div className="flex items-center gap-2">
+                <Globe className="h-5 w-5 text-royal" />
+                <h3 className="text-lg font-bold text-ink">Change Language</h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setOpenLang(false)}
-                className="rounded-full p-1.5 text-muted hover:bg-slate-100"
+                className="rounded-full p-1.5 text-muted hover:bg-slate-100 active:scale-95 transition-all"
+                aria-label="Close"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="grid gap-2">
-              {Object.entries(LANG_MAP).map(([code, obj]) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => {
-                    stopSpeaking()
-                    void i18n.changeLanguage(code)
-                    setOpenLang(false)
-                    const ask =
-                      (VOICE_PROMPTS.askOperation as Record<string, string>)[code] ??
-                      VOICE_PROMPTS.askOperation.en
-                    void speak(ask, code, speechSpeed)
-                  }}
-                  className={`flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all ${
-                    currentLang === code
-                      ? 'border-2 border-royal bg-blue-50 text-royal font-bold'
-                      : 'border-slate-200 hover:bg-slate-50 text-ink'
-                  }`}
-                >
-                  <span className="text-base font-bold">{obj.native}</span>
-                  <span className="text-xs text-muted">({obj.label})</span>
-                </button>
-              ))}
+              {Object.entries(LANG_MAP).map(([code, obj]) => {
+                const isSelected = currentLang === code
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      stopSpeaking()
+                      void i18n.changeLanguage(code)
+                      setOpenLang(false)
+                      const ask =
+                        (VOICE_PROMPTS.askOperation as Record<string, string>)[code] ??
+                        VOICE_PROMPTS.askOperation.en
+                      void speak(ask, code, speechSpeed)
+                    }}
+                    className={`flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all active:scale-98 ${
+                      isSelected
+                        ? 'border-2 border-royal bg-blue-50 text-royal font-bold ring-1 ring-royal'
+                        : 'border-slate-200 hover:bg-slate-50 text-ink'
+                    }`}
+                  >
+                    <div>
+                      <span className="text-base font-bold block">{obj.native}</span>
+                      <span className="text-xs text-muted block">{obj.label}</span>
+                    </div>
+                    {isSelected ? <Check className="h-5 w-5 text-royal" /> : null}
+                  </button>
+                )
+              })}
             </div>
           </div>
         </div>
       ) : null}
+
+      {/* Playback Speed Modal */}
+      <SpeedModal
+        isOpen={openSpeed}
+        onClose={() => setOpenSpeed(false)}
+        currentSpeed={speechSpeed}
+        onSelect={handleSelectSpeed}
+        currentLang={currentLang}
+      />
     </>
   )
 }

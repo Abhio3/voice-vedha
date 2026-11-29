@@ -143,7 +143,7 @@ function browserSpeak(text: string, uiLanguage: string, rate = 1.0) {
 
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = targetLang
-    utterance.rate = Math.max(0.6, Math.min(1.5, rate))
+    utterance.rate = Math.max(0.6, Math.min(2.0, rate))
 
     const voices = getLoadedVoices()
     const matchingVoice = findBestVoice(voices, key)
@@ -194,13 +194,18 @@ export async function speak(text: string, uiLanguage: string, rate = 1.0) {
   const controller = new AbortController()
   activeAbortController = controller
 
-  // 1. If backend has cloud/indic audio configured, play high-fidelity studio voice
+  // 1. If backend has cloud/indic audio configured, play high-fidelity studio voice (fast 1200ms timeout prevents lag)
   try {
+    const timeoutSignal = AbortSignal.timeout(1200)
+    const signal = typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([controller.signal, timeoutSignal])
+      : controller.signal
+
     const res = await fetch('/api/speak', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, language: uiLanguage }),
-      signal: controller.signal,
+      body: JSON.stringify({ text, language: uiLanguage, lang: uiLanguage, rate }),
+      signal,
     })
     if (res.ok) {
       const blob = await res.blob()
@@ -210,7 +215,7 @@ export async function speak(text: string, uiLanguage: string, rate = 1.0) {
         return new Promise<void>((resolve) => {
           const audio = new Audio(audioUrl)
           activeAudio = audio
-          audio.playbackRate = Math.max(0.7, Math.min(1.5, rate))
+          audio.playbackRate = Math.max(0.7, Math.min(2.0, rate))
           audio.onended = () => {
             if (activeAudioUrl === audioUrl) {
               URL.revokeObjectURL(audioUrl)
@@ -247,7 +252,7 @@ export async function speak(text: string, uiLanguage: string, rate = 1.0) {
       }
     }
   } catch (err: unknown) {
-    if (err instanceof Error && err.name === 'AbortError') {
+    if (controller.signal.aborted) {
       return
     }
   }
@@ -485,3 +490,27 @@ export async function transcribeClip(audio: Blob) {
   const data = (await res.json()) as { text?: string }
   return (data.text || '').trim()
 }
+
+export interface SpeedOption {
+  value: number
+  label: string
+  tag: string
+}
+
+export const SPEED_OPTIONS: SpeedOption[] = [
+  { value: 0.8, label: '0.8x', tag: 'Slow' },
+  { value: 1.0, label: '1.0x', tag: 'Normal' },
+  { value: 1.25, label: '1.25x', tag: 'Fast' },
+  { value: 1.5, label: '1.50x', tag: 'Faster' },
+  { value: 1.75, label: '1.75x', tag: 'Very Fast' },
+  { value: 2.0, label: '2x', tag: 'Fastest' },
+]
+
+export function formatSpeed(speed: number): string {
+  const match = SPEED_OPTIONS.find((s) => Math.abs(s.value - speed) < 0.01)
+  if (match) return match.label
+  if (speed === 2) return '2x'
+  if (speed === 1.5) return '1.50x'
+  return `${speed}x`
+}
+

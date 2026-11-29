@@ -135,7 +135,9 @@ describe('voice operation matches', () => {
   it('detects deposit across all 5 languages', () => {
     expect(isDepositMatch('பணம் செலுத்த')).toBe(true)
     expect(isDepositMatch('டெபாசிட்')).toBe(true)
+    expect(isDepositMatch('பணம் செலுத்துதல் (Deposit)')).toBe(true)
     expect(isDepositMatch('पैसे जमा करना')).toBe(true)
+    expect(isDepositMatch('नकद जमा (Deposit)')).toBe(true)
     expect(isDepositMatch('पैसे भरणे')).toBe(true)
     expect(isDepositMatch('నగదు డిపాజిట్')).toBe(true)
     expect(isDepositMatch('Cash Deposit')).toBe(true)
@@ -144,9 +146,13 @@ describe('voice operation matches', () => {
   it('detects withdrawal across all 5 languages', () => {
     expect(isWithdrawalMatch('பணம் எடுக்க வேண்டும்')).toBe(true)
     expect(isWithdrawalMatch('பணம் எடுத்தல்')).toBe(true)
+    expect(isWithdrawalMatch('பணம் எடுப்பு')).toBe(true)
+    expect(isWithdrawalMatch('பணம் எடுப்பு (Withdrawal)')).toBe(true)
     expect(isWithdrawalMatch('पैसे निकालना')).toBe(true)
+    expect(isWithdrawalMatch('नकद निकासी (Withdrawal)')).toBe(true)
     expect(isWithdrawalMatch('पैसे काढणे')).toBe(true)
     expect(isWithdrawalMatch('విత్‌డ్రా చేయాలి')).toBe(true)
+    expect(isWithdrawalMatch('నగదు విత్‌డ్రా (Withdrawal)')).toBe(true)
     expect(isWithdrawalMatch('Cash Withdrawal')).toBe(true)
   })
 

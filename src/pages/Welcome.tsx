@@ -1,11 +1,12 @@
-import { ArrowLeft, ArrowRight, Mic, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Mic, ShieldCheck, Volume2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { SpeedModal } from '../components/Ui'
 import { useSession } from '../context/Session'
 import { UI_STRINGS } from '../features/conversation/uiTranslations'
 import { VOICE_PROMPTS } from '../features/conversation/voicePrompts'
-import { speak, stopSpeaking } from '../services/speech'
+import { formatSpeed, speak, stopSpeaking } from '../services/speech'
 
 const LANGS = [
   { code: 'ta', native: 'தமிழ்', label: 'Tamil' },
@@ -23,9 +24,22 @@ export function Welcome() {
   const [slideProgress, setSlideProgress] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [selectedLang, setSelectedLang] = useState<string | null>(null)
+  const [openSpeed, setOpenSpeed] = useState(false)
 
   const activeLang = selectedLang ?? 'en'
-  const { speechSpeed, setSelected } = useSession()
+  const { speechSpeed, setSpeechSpeed, setSelected } = useSession()
+
+  function handleSelectSpeed(newSpeed: number) {
+    stopSpeaking()
+    setSpeechSpeed(newSpeed)
+    setOpenSpeed(false)
+    if (selectedLang) {
+      const prompt =
+        (VOICE_PROMPTS.langSelect as Record<string, string>)[selectedLang] ??
+        VOICE_PROMPTS.langSelect.en
+      void speak(prompt, selectedLang, newSpeed)
+    }
+  }
 
   function handleSelectLanguage(code: string) {
     stopSpeaking()
@@ -185,9 +199,26 @@ export function Welcome() {
           {/* Right Language Selection Column */}
           <div className="w-7/12 lg:w-1/2 bg-slate-50 p-12 lg:p-16 flex flex-col justify-center">
             <div className="max-w-md mx-auto w-full">
-              <span className="text-xs font-bold uppercase tracking-wider text-royal bg-blue-50 border border-blue-200/60 px-3.5 py-1 rounded-full inline-block mb-3">
-                {(UI_STRINGS.gettingStarted as Record<string, string>)[activeLang] ?? 'Getting Started'}
-              </span>
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-royal bg-blue-50 border border-blue-200/60 px-3.5 py-1 rounded-full inline-block">
+                  {(UI_STRINGS.gettingStarted as Record<string, string>)[activeLang] ?? 'Getting Started'}
+                </span>
+                {selectedLang ? (
+                  <button
+                    type="button"
+                    onClick={() => setOpenSpeed(true)}
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs active:scale-95 transition-all animate-in fade-in zoom-in-95 duration-200 ${
+                      speechSpeed !== 1.0
+                        ? 'bg-royal text-white border border-royal font-extrabold'
+                        : 'bg-white border border-slate-200 text-ink hover:bg-slate-50'
+                    }`}
+                    aria-label="Adjust voice playback speed"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    <span>{formatSpeed(speechSpeed)}</span>
+                  </button>
+                ) : null}
+              </div>
               <h2 className="text-3xl font-extrabold text-ink mb-2">
                 {(UI_STRINGS.chooseLang as Record<string, string>)[activeLang] ?? 'Choose your language'}
               </h2>
@@ -247,6 +278,14 @@ export function Welcome() {
             </div>
           </div>
         </div>
+
+        <SpeedModal
+          isOpen={openSpeed}
+          onClose={() => setOpenSpeed(false)}
+          currentSpeed={speechSpeed}
+          onSelect={handleSelectSpeed}
+          currentLang={activeLang}
+        />
       </>
     )
   }
@@ -259,7 +298,7 @@ export function Welcome() {
         <main className="mx-auto flex h-dvh max-h-dvh w-full flex-col bg-royal text-ink overflow-hidden select-none">
           {/* Top Royal Blue Header */}
           <div className="flex flex-col items-center pt-4 pb-3 px-5 text-white text-center shrink-0">
-            <div className="flex items-center w-full">
+            <div className="flex items-center justify-between w-full">
               <button
                 type="button"
                 onClick={() => navigate('/')}
@@ -268,6 +307,22 @@ export function Welcome() {
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
+
+              {selectedLang ? (
+                <button
+                  type="button"
+                  onClick={() => setOpenSpeed(true)}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs active:scale-95 transition-all animate-in fade-in zoom-in-95 duration-200 ${
+                    speechSpeed !== 1.0
+                      ? 'bg-white text-royal border border-white font-extrabold'
+                      : 'bg-white/15 border border-white/25 text-white'
+                  }`}
+                  aria-label="Adjust voice playback speed"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>{formatSpeed(speechSpeed)}</span>
+                </button>
+              ) : null}
             </div>
 
             <div className="flex h-18 w-18 items-center justify-center rounded-full bg-white text-royal shadow-lg mt-1 mb-2">
@@ -382,9 +437,26 @@ export function Welcome() {
 
         <div className="w-7/12 lg:w-1/2 bg-slate-50 p-12 lg:p-16 flex flex-col justify-center">
           <div className="max-w-md mx-auto w-full">
-            <span className="text-xs font-bold uppercase tracking-wider text-royal bg-blue-50 border border-blue-200/60 px-3.5 py-1 rounded-full inline-block mb-3">
-              {(UI_STRINGS.gettingStarted as Record<string, string>)[activeLang] ?? 'Getting Started'}
-            </span>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-royal bg-blue-50 border border-blue-200/60 px-3.5 py-1 rounded-full inline-block">
+                {(UI_STRINGS.gettingStarted as Record<string, string>)[activeLang] ?? 'Getting Started'}
+              </span>
+              {selectedLang ? (
+                <button
+                  type="button"
+                  onClick={() => setOpenSpeed(true)}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs active:scale-95 transition-all animate-in fade-in zoom-in-95 duration-200 ${
+                    speechSpeed !== 1.0
+                      ? 'bg-royal text-white border border-royal font-extrabold'
+                      : 'bg-white border border-slate-200 text-ink hover:bg-slate-50'
+                  }`}
+                  aria-label="Adjust voice playback speed"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>{formatSpeed(speechSpeed)}</span>
+                </button>
+              ) : null}
+            </div>
             <h2 className="text-3xl font-extrabold text-ink mb-2">
               {(UI_STRINGS.chooseLang as Record<string, string>)[activeLang] ?? UI_STRINGS.chooseLang.en}
             </h2>
@@ -444,6 +516,14 @@ export function Welcome() {
           </div>
         </div>
       </div>
+
+      <SpeedModal
+        isOpen={openSpeed}
+        onClose={() => setOpenSpeed(false)}
+        currentSpeed={speechSpeed}
+        onSelect={handleSelectSpeed}
+        currentLang={activeLang}
+      />
     </>
   )
 }

@@ -1,7 +1,8 @@
-import { ArrowLeft, ArrowRight, Globe, Mic, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Globe, Mic, Search, Volume2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { SpeedModal } from '../components/Ui'
 import { useSession } from '../context/Session'
 import {
   bankCode,
@@ -11,7 +12,7 @@ import {
 } from '../features/banking/banks'
 import { UI_STRINGS } from '../features/conversation/uiTranslations'
 import { VOICE_PROMPTS } from '../features/conversation/voicePrompts'
-import { listen, speak, stopListening, stopSpeaking } from '../services/speech'
+import { formatSpeed, listen, speak, stopListening, stopSpeaking } from '../services/speech'
 
 const LANG_MAP: Record<string, { native: string; label: string }> = {
   ta: { native: 'தமிழ்', label: 'Tamil' },
@@ -24,7 +25,7 @@ const LANG_MAP: Record<string, { native: string; label: string }> = {
 export function BankSelection() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const { banks, selectedIds, setSelected, addCustom, speechSpeed } = useSession()
+  const { banks, selectedIds, setSelected, addCustom, speechSpeed, setSpeechSpeed } = useSession()
   const [query, setQuery] = useState('')
   const [other, setOther] = useState('')
   const [showOther, setShowOther] = useState(false)
@@ -32,9 +33,27 @@ export function BankSelection() {
   const [listeningBank, setListeningBank] = useState(false)
   const [isSpeakingPrompt, setIsSpeakingPrompt] = useState(false)
   const [openLang, setOpenLang] = useState(false)
+  const [openSpeed, setOpenSpeed] = useState(false)
+  const initialPromptActiveRef = useRef(true)
+  const isSpeakingGuidanceRef = useRef(false)
 
   const currentLang = i18n.language.slice(0, 2)
   const currentLangObj = LANG_MAP[currentLang] || LANG_MAP.en
+
+  function handleSelectSpeed(newSpeed: number) {
+    initialPromptActiveRef.current = false
+    stopSpeaking()
+    setIsSpeakingPrompt(false)
+    setSpeechSpeed(newSpeed)
+    setOpenSpeed(false)
+    const ask =
+      (VOICE_PROMPTS.askBank as Record<string, string>)[currentLang] ??
+      VOICE_PROMPTS.askBank.en
+    setIsSpeakingPrompt(true)
+    void speak(ask, currentLang, newSpeed).finally(() => {
+      setIsSpeakingPrompt(false)
+    })
+  }
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
   const recRef = useRef<{ stop: () => void } | null>(null)
@@ -62,19 +81,21 @@ export function BankSelection() {
   // Speak prompt first with speaking waves, THEN start listening (prevents microphone from capturing its own audio)
   useEffect(() => {
     let unmounted = false
+    initialPromptActiveRef.current = true
     const timer = setTimeout(async () => {
-      if (unmounted) return
+      if (unmounted || !initialPromptActiveRef.current) return
       setIsSpeakingPrompt(true)
       const ask =
         (VOICE_PROMPTS.askBank as Record<string, string>)[currentLang] ??
         VOICE_PROMPTS.askBank.en
       await speak(ask, currentLang, speechSpeed)
-      if (unmounted) return
+      if (unmounted || !initialPromptActiveRef.current) return
       setIsSpeakingPrompt(false)
       toggleVoiceListening()
     }, 450)
     return () => {
       unmounted = true
+      initialPromptActiveRef.current = false
       clearTimeout(timer)
       recRef.current?.stop()
       recRef.current = null
@@ -96,20 +117,38 @@ export function BankSelection() {
   }, [banks, query])
 
   function selectBank(id: string, speakGuidance = false) {
+    initialPromptActiveRef.current = false
     setSelected([id])
     setHint('')
     if (speakGuidance) {
+      if (recRef.current) {
+        try {
+          recRef.current.stop()
+        } catch {}
+        recRef.current = null
+      }
+      stopListening()
+      setListeningBank(false)
+      stopSpeaking()
+      setIsSpeakingPrompt(true)
+      isSpeakingGuidanceRef.current = true
+
       const bank = banks.find((b) => b.id === id)
-      const bName = bank ? bankShortName(bank) : ''
+      const bName = bank ? (bank.short || bank.name) : ''
       const promptTemplate =
         (VOICE_PROMPTS.bankSelectedGuidance as Record<string, string>)[currentLang] ??
         VOICE_PROMPTS.bankSelectedGuidance.en
       const promptText = promptTemplate.replace('{bank}', bName)
-      void speak(promptText, currentLang, speechSpeed)
+      void speak(promptText, currentLang, speechSpeed).finally(() => {
+        setIsSpeakingPrompt(false)
+        isSpeakingGuidanceRef.current = false
+      })
     }
   }
 
   function go() {
+    stopSpeaking()
+    setIsSpeakingPrompt(false)
     if (!selectedIds.length && !other.trim()) {
       if (banks.length > 0) {
         setSelected([banks[0].id])
@@ -127,6 +166,7 @@ export function BankSelection() {
   }
 
   function toggleVoiceListening() {
+    if (isSpeakingGuidanceRef.current) return
     stopSpeaking()
     setIsSpeakingPrompt(false)
     stopListening()
@@ -143,9 +183,7 @@ export function BankSelection() {
           const matched = matchBankFromSpeech(text, banks)
           if (matched) {
             setQuery(bankShortName(matched))
-            if (!selectedIds.includes(matched.id)) {
-              selectBank(matched.id, false)
-            }
+            selectBank(matched.id, true)
           } else {
             setQuery(text)
           }
@@ -193,9 +231,7 @@ export function BankSelection() {
           const matched = matchBankFromSpeech(text, banks)
           if (matched) {
             setQuery(bankShortName(matched))
-            if (!selectedIds.includes(matched.id)) {
-              selectBank(matched.id, false)
-            }
+            selectBank(matched.id, true)
           } else {
             setQuery(text)
           }
@@ -241,29 +277,47 @@ export function BankSelection() {
           className="mx-auto flex h-dvh max-h-dvh w-full flex-col bg-royal text-ink select-none overflow-hidden"
         >
           {/* Top Royal Blue Section */}
-          <div className="pt-3 pb-2 px-5 text-white flex flex-col shrink-0">
+          <div className="pt-3 pb-2 px-4 sm:px-5 text-white flex flex-col shrink-0">
             {/* Header bar */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-1.5 flex-nowrap">
               <button
                 type="button"
                 onClick={() => navigate('/language')}
                 aria-label="Back"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 border border-white/20 text-white active:scale-95 transition-all shadow-xs"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 border border-white/20 text-white active:scale-95 transition-all shadow-xs shrink-0"
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
 
-              <span className="text-sm font-extrabold tracking-wide text-white">
+              <span className="text-sm font-extrabold tracking-wide text-white whitespace-nowrap">
                 {(UI_STRINGS.step1of3 as Record<string, string>)[currentLang] ?? UI_STRINGS.step1of3.en}
               </span>
 
-              <button
-                type="button"
-                onClick={() => setOpenLang(true)}
-                className="flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-3 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95 transition-all"
-              >
-                <span>{currentLangObj.native}</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOpenLang(true)}
+                  className="flex items-center gap-1 rounded-full bg-white/15 border border-white/25 px-2.5 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95 transition-all"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  <span>{currentLangObj.native}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOpenSpeed(true)}
+                  className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition-all border active:scale-95 ${
+                    speechSpeed !== 1.0
+                      ? 'bg-white text-royal border-white shadow-xs'
+                      : 'bg-white/15 border-white/25 text-white'
+                  }`}
+                  title="Playback speed"
+                  aria-label="Playback speed"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>{formatSpeed(speechSpeed)}</span>
+                </button>
+              </div>
             </div>
 
             {/* 3-Step Progress Bar */}
@@ -485,17 +539,31 @@ export function BankSelection() {
                 <span>Back to Language</span>
               </button>
 
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2.5">
                 <span className="text-sm font-bold tracking-wider uppercase text-white/90 bg-white/15 px-3 py-1 rounded-full">
                   {(UI_STRINGS.step1of3 as Record<string, string>)[currentLang] ?? UI_STRINGS.step1of3.en} • {(UI_STRINGS.whichBank as Record<string, string>)[currentLang] ?? UI_STRINGS.whichBank.en}
                 </span>
                 <button
                   type="button"
                   onClick={() => setOpenLang(true)}
-                  className="flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs"
+                  className="flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95"
                 >
                   <Globe className="h-3.5 w-3.5" />
                   <span>{currentLangObj.native}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenSpeed(true)}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all border active:scale-95 ${
+                    speechSpeed !== 1.0
+                      ? 'bg-white text-royal border-white shadow-xs'
+                      : 'bg-white/15 border-white/25 text-white'
+                  }`}
+                  title="Playback speed"
+                  aria-label="Playback speed"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>{formatSpeed(speechSpeed)}</span>
                 </button>
               </div>
             </div>
@@ -536,7 +604,7 @@ export function BankSelection() {
                     onChange={(e) => {
                       setQuery(e.target.value)
                       const matched = matchBankFromSpeech(e.target.value, banks)
-                      if (matched) selectBank(matched.id)
+                      if (matched) selectBank(matched.id, true)
                     }}
                     placeholder="Search bank name..."
                     className="h-full flex-1 bg-transparent text-xs font-semibold text-ink outline-none placeholder:text-muted/60"
@@ -663,6 +731,15 @@ export function BankSelection() {
           </div>
         </div>
       ) : null}
+
+      {/* Playback Speed Modal */}
+      <SpeedModal
+        isOpen={openSpeed}
+        onClose={() => setOpenSpeed(false)}
+        currentSpeed={speechSpeed}
+        onSelect={handleSelectSpeed}
+        currentLang={currentLang}
+      />
     </>
   )
 }

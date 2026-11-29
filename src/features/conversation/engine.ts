@@ -277,7 +277,7 @@ export function step(
       answered = true
     }
   } else if (asked === 'ready') {
-    if (parsed.change || /change|edit|update|alter|மாற்று|மாத்து|திருத்து|बदल|बदलो|सुधार|बदला|మార్చు|సవరించు/i.test(text)) {
+    if (parsed.change || /change|edit|update|alter|correct|fix|மாற்று|மாத்து|திருத்து|சரி\s*செய்|बदल|बदलो|सुधार|सुधारो|बदला|दुरुस्त|మార్చు|సవరించు/i.test(text)) {
       if (parsed.editField === 'amount') {
         state.draft.amount = undefined
         state.draft.amountConfirmed = false
@@ -309,7 +309,7 @@ export function step(
       args.generate ||
       parsed.generate ||
       parsed.yes ||
-      /generate|generated|yes|proceed|done|ready|சரி|உருவாக்கு|ஆம்|बनाओ|तयार|చేయి|all\s*good|no\s*change/i.test(text)
+      /generate|generated|yes|proceed|done|ready|சரி|உருவாக்கு|படிவம்|ஆம்|बनाओ|बनाएं|तयार|చేయి|చేయండి|all\s*good|no\s*change/i.test(text)
     ) {
       if (state.draft.amount != null) state.draft.amountConfirmed = true
       answered = true
@@ -378,8 +378,8 @@ export function step(
     parsed.generate ||
     (asked === 'ready' &&
       !parsed.change &&
-      !/change|edit|மாற்று|திருத்து|बदल|बदलो|మార్చు|बदला/i.test(text) &&
-      (parsed.yes || /generate|generated|no\s*change|all\s*good|proceed|done|ready|சரி|உருவாக்கு|ஆம்|बनाओ|तयार|చేయి/i.test(text)))
+      !/change|edit|update|alter|correct|fix|மாற்று|மாத்து|திருத்து|சரி\s*செய்|बदल|बदलो|सुधार|सुधारो|बदला|दुरुस्त|మార్చు|సవరించు/i.test(text) &&
+      (parsed.yes || /generate|generated|no\s*change|all\s*good|proceed|done|ready|சரி|உருவாக்கு|படிவம்|ஆம்|बनाओ|बनाएं|तयार|చేయి|చేయండి/i.test(text)))
   state.wantsPreview = criticalReady && (state.question === 'ready' || asked === 'ready') && isGenerateIntent
   const ack = !prev.acked && !!state.draft.transactionType
   state.acked = prev.acked || ack
