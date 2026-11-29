@@ -211,18 +211,20 @@ export function VoiceHome() {
           {/* Top Royal Blue Section (Step 2 of 3) */}
           <div className="pt-3 pb-2 px-4 sm:px-5 text-white">
             <div className="flex items-center justify-between gap-1.5 flex-nowrap">
-              <button
-                type="button"
-                onClick={() => navigate('/banks')}
-                aria-label="Back to banks"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 border border-white/20 text-white active:scale-95 transition-all shadow-xs shrink-0"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => navigate('/banks')}
+                  aria-label="Back to banks"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 border border-white/20 text-white active:scale-95 transition-all shadow-xs shrink-0"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
 
-              <span className="text-sm font-extrabold tracking-wide text-white whitespace-nowrap">
-                {(UI_STRINGS.step2of3 as Record<string, string>)[currentLang] ?? 'Step 2 of 3'}
-              </span>
+                <span className="text-sm font-extrabold tracking-wide text-white whitespace-nowrap">
+                  {(UI_STRINGS.step2of3 as Record<string, string>)[currentLang] ?? 'Step 2 of 3'}
+                </span>
+              </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 {/* Language Switcher Pill */}
@@ -350,8 +352,7 @@ export function VoiceHome() {
                   </span>
                 </div>
               ) : phase !== 'listening' ? (
-                <div className="mb-3 flex items-center gap-1.5 rounded-full bg-royal text-white px-3.5 py-1 text-xs font-bold shadow-md animate-bounce border border-white/30">
-                  <span className="inline-block h-2 w-2 rounded-full bg-amber-300 animate-ping" />
+                <div className="mb-3 flex items-center gap-1.5 rounded-full bg-royal text-white px-3.5 py-1 text-xs font-bold shadow-xs border border-white/20">
                   <span>
                     {(UI_STRINGS.pressToSpeak as Record<string, string>)[currentLang] ??
                       'Press mic to speak'}
@@ -359,17 +360,8 @@ export function VoiceHome() {
                 </div>
               ) : null}
 
-              {/* Mic Button with Heartbeat + Booming Rings */}
+              {/* Mic Button */}
               <div className="relative flex items-center justify-center p-4">
-                {/* Booming concentric ripple rings (when ready to speak) */}
-                {!isSpeakingPrompt && phase !== 'listening' ? (
-                  <>
-                    <span className="absolute h-28 w-28 rounded-full bg-royal/20 mic-boom-ring-1 pointer-events-none" />
-                    <span className="absolute h-28 w-28 rounded-full bg-royal/15 mic-boom-ring-2 pointer-events-none" />
-                    <span className="absolute h-28 w-28 rounded-full bg-royal/10 mic-boom-ring-3 pointer-events-none" />
-                  </>
-                ) : null}
-
                 {/* Active listening ping rings */}
                 {phase === 'listening' ? (
                   <>
@@ -384,15 +376,11 @@ export function VoiceHome() {
                   className={`relative grid h-28 w-28 place-items-center rounded-full text-white shadow-xl transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-royal z-10 ${
                     phase === 'listening'
                       ? 'bg-[#142e70] ring-8 ring-blue-300/70 scale-105'
-                      : !isSpeakingPrompt
-                        ? 'bg-royal hover:bg-[#142e70] mic-heartbeat'
-                        : 'bg-royal/90'
+                      : 'bg-royal hover:bg-[#142e70]'
                   }`}
                 >
                   <Mic
-                    className={`h-12 w-12 relative z-10 transition-transform ${
-                      !isSpeakingPrompt && phase !== 'listening' ? 'mic-icon-beat' : ''
-                    }`}
+                    className="h-12 w-12 relative z-10"
                     strokeWidth={2}
                   />
                 </button>
@@ -435,19 +423,22 @@ export function VoiceHome() {
         <div className="bg-royal text-white py-6 px-10 shadow-md">
           <div className="max-w-4xl mx-auto w-full">
             <div className="flex items-center justify-between mb-4">
-              <button
-                type="button"
-                onClick={() => navigate('/banks')}
-                className="flex items-center gap-2 text-sm font-bold text-white/90 hover:text-white bg-white/10 px-3.5 py-1.5 rounded-full border border-white/20 transition-all"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back to Banks</span>
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate('/banks')}
+                  className="flex items-center gap-2 text-sm font-bold text-white/90 hover:text-white bg-white/10 px-3.5 py-1.5 rounded-full border border-white/20 transition-all"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Back to Banks</span>
+                </button>
 
-              <div className="flex items-center gap-4">
                 <span className="text-sm font-bold tracking-wider uppercase text-white/90 bg-white/15 px-3 py-1 rounded-full">
                   {(UI_STRINGS.step2of3 as Record<string, string>)[currentLang] ?? 'Step 2 of 3'} • {(UI_STRINGS.chooseOpSub as Record<string, string>)[currentLang] ?? 'Select Operation'}
                 </span>
+              </div>
+
+              <div className="flex items-center gap-4">
 
                 <button
                   type="button"
@@ -554,8 +545,7 @@ export function VoiceHome() {
                 </span>
               </div>
             ) : phase !== 'listening' ? (
-              <div className="mb-4 flex items-center gap-2 rounded-full bg-royal text-white px-4 py-1.5 text-xs font-bold shadow-md animate-bounce border border-white/30">
-                <span className="inline-block h-2 w-2 rounded-full bg-amber-300 animate-ping" />
+              <div className="mb-4 flex items-center gap-2 rounded-full bg-royal text-white px-4 py-1.5 text-xs font-bold shadow-xs border border-white/20">
                 <span>
                   {(UI_STRINGS.pressToSpeak as Record<string, string>)[currentLang] ??
                     'Press mic to speak'}
@@ -563,16 +553,8 @@ export function VoiceHome() {
               </div>
             ) : null}
 
-            {/* Desktop Mic Button with Heartbeat + Booming Rings */}
+            {/* Desktop Mic Button */}
             <div className="relative flex items-center justify-center p-6">
-              {!isSpeakingPrompt && phase !== 'listening' ? (
-                <>
-                  <span className="absolute h-36 w-36 rounded-full bg-royal/20 mic-boom-ring-1 pointer-events-none" />
-                  <span className="absolute h-36 w-36 rounded-full bg-royal/15 mic-boom-ring-2 pointer-events-none" />
-                  <span className="absolute h-36 w-36 rounded-full bg-royal/10 mic-boom-ring-3 pointer-events-none" />
-                </>
-              ) : null}
-
               {phase === 'listening' ? (
                 <>
                   <span className="absolute h-36 w-36 rounded-full bg-blue-400 animate-ping opacity-40 pointer-events-none" />
@@ -583,18 +565,14 @@ export function VoiceHome() {
               <button
                 aria-label={t('tap')}
                 onClick={() => void onMic()}
-                className={`relative grid h-36 w-36 place-items-center rounded-full text-white shadow-2xl transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-royal z-10 ${
+                className={`relative grid h-36 w-36 place-items-center rounded-full text-white shadow-xl transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-royal z-10 ${
                   phase === 'listening'
                     ? 'bg-[#142e70] ring-8 ring-blue-300/70 scale-105'
-                    : !isSpeakingPrompt
-                      ? 'bg-royal hover:bg-[#142e70] mic-heartbeat'
-                      : 'bg-royal/90'
+                    : 'bg-royal hover:bg-[#142e70]'
                 }`}
               >
                 <Mic
-                  className={`h-16 w-16 relative z-10 transition-transform ${
-                    !isSpeakingPrompt && phase !== 'listening' ? 'mic-icon-beat' : ''
-                  }`}
+                  className="h-16 w-16 relative z-10"
                   strokeWidth={2}
                 />
               </button>
