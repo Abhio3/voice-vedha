@@ -50,12 +50,28 @@ docker compose up --build
 
 Open http://localhost:8080. No API key is required.
 
+## Deploy on Render (free)
+
+The repo includes [`render.yaml`](render.yaml) for a **Free** Docker web service in Singapore. You get `https://<service>.onrender.com` with HTTPS; no custom domain needed.
+
+1. Push this repo to GitHub.
+2. GitHub → **Settings** → **Secrets and variables** → **Actions** → add `GEMINI_API_KEY` (used by CI; optional for tests today).
+3. [Render](https://render.com) → connect the repo → **New Blueprint** (or New Web Service from Dockerfile) → choose the **Free** instance. When prompted for `GEMINI_API_KEY`, paste the same key (Render does not read GitHub Secrets).
+4. After deploy, check `https://<your-service>.onrender.com/api/health`. With a key set on Render, `aiConfigured` should be `true`.
+
+Free services spin down after 15 minutes without traffic; the first request after idle may take about a minute to wake.
+
+## Continuous integration
+
+On every push and pull request, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm ci`, `npm test`, and `npm run build`.
+
 ## Environment
 
 See `.env.example`.
 
 | Name | Required | Purpose |
 | --- | --- | --- |
+| `GEMINI_API_KEY` or `GOOGLE_API_KEY` | No | Server-only Google Gemini key. Transcription, replies, and TTS when no xAI key is set. Never prefix with `VITE_`. |
 | `XAI_API_KEY` or `XAPI_KEY` | No | Server-only xAI key. Hearing, replies, and spoken answers. Never prefix with `VITE_`. |
 | `OPENAI_API_KEY` | No | Fallback extraction when no xAI key is set. |
 | `OPENAI_MODEL` | No | Defaults to `gpt-4o-mini`. |
