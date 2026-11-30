@@ -4,13 +4,13 @@ Voice Vedha is a voice-first helper that turns everyday speech into a printable 
 
 You can speak Tamil, English, Tanglish, Hindi, Hinglish, Marathi, Telugu, or a mix. The on-screen language does not limit what you say. The app asks one follow-up at a time, lets you skip non-essential fields, and downloads a clearly labeled demo PDF. It does not connect to a bank.
 
-**Live:** [https://voice-vedha.onrender.com/](https://voice-vedha.onrender.com/) — already has Gemini on the server. Open it if you only want to try the product.
+**Live:** [https://voice-vedha.onrender.com/](https://voice-vedha.onrender.com/)
 
 ## How to start
 
-No GitHub secret is copied into a clone or a Docker image. Secrets live in GitHub Actions and on Render only. On your machine the app reads a local `.env` if you create one.
-
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY` only if you want cloud speech and extraction on **your** copy. Leave it empty to use the built-in parser (type if the browser cannot hear mixed speech).
+1. **No key** — clone and run. The built-in parser works. Type if the browser cannot hear mixed speech.
+2. **Try Gemini without a key** — use the live app: [https://voice-vedha.onrender.com/](https://voice-vedha.onrender.com/)
+3. **Your own Gemini** — `cp .env.example .env` and set `GEMINI_API_KEY` for cloud speech and extraction on your copy.
 
 ### Docker
 
