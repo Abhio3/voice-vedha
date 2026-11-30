@@ -280,18 +280,20 @@ export function BankSelection() {
           <div className="pt-3 pb-2 px-4 sm:px-5 text-white flex flex-col shrink-0">
             {/* Header bar */}
             <div className="flex items-center justify-between gap-1.5 flex-nowrap">
-              <button
-                type="button"
-                onClick={() => navigate('/language')}
-                aria-label="Back"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 border border-white/20 text-white active:scale-95 transition-all shadow-xs shrink-0"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => navigate('/language')}
+                  aria-label="Back"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 border border-white/20 text-white active:scale-95 transition-all shadow-xs shrink-0"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
 
-              <span className="text-sm font-extrabold tracking-wide text-white whitespace-nowrap">
-                {(UI_STRINGS.step1of3 as Record<string, string>)[currentLang] ?? UI_STRINGS.step1of3.en}
-              </span>
+                <span className="text-sm font-extrabold tracking-wide text-white whitespace-nowrap">
+                  {(UI_STRINGS.step1of3 as Record<string, string>)[currentLang] ?? UI_STRINGS.step1of3.en}
+                </span>
+              </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -530,19 +532,22 @@ export function BankSelection() {
         <div className="bg-royal text-white py-8 px-10 shadow-md">
           <div className="max-w-5xl mx-auto w-full">
             <div className="flex items-center justify-between mb-4">
-              <button
-                type="button"
-                onClick={() => navigate('/language')}
-                className="flex items-center gap-2 text-sm font-bold text-white/90 hover:text-white bg-white/10 px-3.5 py-1.5 rounded-full border border-white/20 transition-all"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back to Language</span>
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate('/language')}
+                  className="flex items-center gap-2 text-sm font-bold text-white/90 hover:text-white bg-white/10 px-3.5 py-1.5 rounded-full border border-white/20 transition-all"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Back to Language</span>
+                </button>
 
-              <div className="flex items-center gap-2.5">
                 <span className="text-sm font-bold tracking-wider uppercase text-white/90 bg-white/15 px-3 py-1 rounded-full">
                   {(UI_STRINGS.step1of3 as Record<string, string>)[currentLang] ?? UI_STRINGS.step1of3.en} • {(UI_STRINGS.whichBank as Record<string, string>)[currentLang] ?? UI_STRINGS.whichBank.en}
                 </span>
+              </div>
+
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setOpenLang(true)}
