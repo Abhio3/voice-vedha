@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { allowGemini, limitsForDocs } from './rateLimit.mjs'
 
 const BANKS = new Set(['sbi', 'hdfc', 'icici', 'indian', 'canara', 'axis', 'bob', 'pnb', 'union'])
 const LANGUAGE_NAMES = { en: 'English', ta: 'Tamil', hi: 'Hindi', mr: 'Marathi', te: 'Telugu' }
@@ -27,6 +28,30 @@ function xaiKey() {
 
 function geminiKey() {
   return process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || ''
+}
+
+function geminiHeaders(key) {
+  return { 'Content-Type': 'application/json', 'x-goog-api-key': key }
+}
+
+function geminiUrl(model) {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
+}
+
+function rateLimited(res, retryAfter) {
+  res.statusCode = 429
+  res.setHeader('Retry-After', String(retryAfter))
+  res.setHeader('Content-Type', 'application/json')
+  res.end(JSON.stringify({ error: 'rate-limit', retryAfter }))
+}
+
+function checkGemini(req, res, kind) {
+  const gate = allowGemini(req, kind)
+  if (!gate.ok) {
+    rateLimited(res, gate.retryAfter)
+    return false
+  }
+  return true
 }
 
 const audioCache = new Map()
@@ -96,10 +121,9 @@ async function geminiSpeak(text, lang) {
     const models = ['gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts']
     for (const model of models) {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`
-        const res = await fetch(url, {
+        const res = await fetch(geminiUrl(model), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: geminiHeaders(key),
           signal: AbortSignal.timeout(1500),
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
@@ -238,11 +262,10 @@ async function geminiTranscribe(audioBase64, mime = 'audio/webm') {
   const models = ['gemini-2.5-flash', 'gemini-1.5-flash']
   for (const model of models) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${gKey}`
       const cleanMime = mime.includes('webm') ? 'audio/webm' : mime.includes('wav') ? 'audio/wav' : mime.includes('mp4') || mime.includes('m4a') ? 'audio/mp4' : 'audio/webm'
-      const res = await fetch(url, {
+      const res = await fetch(geminiUrl(model), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: geminiHeaders(gKey),
         signal: AbortSignal.timeout(25000),
         body: JSON.stringify({
           contents: [{
@@ -316,9 +339,18 @@ export async function handleApi(req, res) {
   const key = xaiKey()
   const gKey = geminiKey()
   if (url.pathname === '/api/health') {
+    const limits = limitsForDocs()
     send(res, 200, {
       aiConfigured: Boolean(key || process.env.OPENAI_API_KEY || gKey),
       speechExternal: Boolean(key || gKey),
+      geminiRateLimit: gKey
+        ? {
+            transcribePer10Min: limits.transcribe.max,
+            speakPer10Min: limits.speak.max,
+            extractPer10Min: limits.extract.max,
+            totalGeminiPerHour: limits.hour.max,
+          }
+        : undefined,
     })
     return
   }
@@ -334,6 +366,7 @@ export async function handleApi(req, res) {
       return
     }
     if (gKey) {
+      if (!checkGemini(req, res, 'transcribe')) return
       const geminiText = await geminiTranscribe(audio, body.mime)
       if (geminiText) {
         send(res, 200, { text: geminiText })
@@ -386,6 +419,7 @@ export async function handleApi(req, res) {
     }
     try {
       const lang = body.language || body.lang || 'en'
+      if (gKey && !checkGemini(req, res, 'speak')) return
       let audio = await geminiSpeak(text, lang)
       if (!audio && key) {
         const preferred = TTS_CODES[lang] || 'auto'
@@ -423,11 +457,11 @@ export async function handleApi(req, res) {
       return
     }
     if (gKey) {
+      if (!checkGemini(req, res, 'extract')) return
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${gKey}`
-        const gRes = await fetch(url, {
+        const gRes = await fetch(geminiUrl('gemini-2.5-flash'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: geminiHeaders(gKey),
           signal: AbortSignal.timeout(6000),
           body: JSON.stringify({
             contents: [{ parts: [{ text: `${instruction}\n\nUser input: "${text}"` }] }],

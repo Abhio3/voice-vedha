@@ -1,26 +1,28 @@
 # Monopoly lens
 Score: 3 | Vote: PASS
 ## What is strong
-The brief contains one concrete job that has the shape of a small market: a person speaks a cash withdrawal in mixed language, the amount is required, and the on-screen language does not limit the spoken language. The Tamil–English line about withdrawing ₹500 from SBI is a single action, with one follow-up at a time and permission to skip everything else. That is the only part of the product that could become know-how others lack.
+The Monopoly lens looks for a small market you can dominate before you expand. The brief names a specific pain (banking forms in India) and a specific failure mode (the person speaks mixed languages while the screen is in another). That is closer to a beachhead than “voice AI for everyone.”
 
-The product can run without a paid API key, through a deterministic fallback. That keeps the first version off a single model vendor’s pricing. It is a cost-structure choice, and it is the only scale-related fact in the brief.
+The product constraint is also specific: amount is required, one follow-up at a time, skip the rest, on-screen language does not limit spoken language. That is a narrower job than generic speech-to-text. Privacy choices (no PIN, OTP, password, or CVV; no raw audio; no full account number or PAN in history) are consistent with a tool people might actually use around money, even if they do not by themselves create a monopoly.
 
-The trust boundaries are already decided: no PIN, OTP, password, or CVV; no raw audio storage; no full account number or PAN in browser storage. Those limits make the product definable. They are a brand ingredient only after someone owns a market.
 ## What would kill it (the top 3, most dangerous first)
-1. Nothing in the brief holds a position once a copy appears. The output is a demo PDF, the brief says it is a placeholder document, and there is no bank integration. A second product can take the same sentence and produce the same PDF. The brief describes no network effect (one person’s use does not make the next person’s result better), no economy of scale beyond the unpaid fallback, and no brand. Proprietary technology would have to be roughly ten times better than the next option on something the buyer cares about. The brief states the intended mixed-language read. It does not show that gap. Durability over ten years is therefore open, and the month-six copycat question is unanswered by the product as specified.
+1. **Nothing here is proprietary, and the demo is built to be copied.** Durability in this lens comes from technology or know-how roughly ten times better than the next option, network effects, economies of scale, or a brand. The brief states anyone can clone the app and run Docker with their own `GEMINI_API_KEY` (or with no key and a deterministic fallback). The live host uses Gemini; that model is not owned by this business. The output is a demo PDF that is not an official bank document, and there is no bank integration. A copycat in month six does not need to invent Voice Vedha. They need a key and a similar prompt. There is no network (each person fills a form alone), no stated scale advantage, and no brand.
 
-2. Distribution is missing, and under this lens that is half the business. The brief names elderly people, people with limited literacy, migrant workers, and people whose spoken language differs from the bank’s language. It never says how the first 100 of them arrive, or what one of them costs. Customer acquisition cost is not stated. That number is an open question for `/founder-cfo`. How these buyers actually look for help, and whether they would adopt a mobile web app for this job, is an open question for `/founder-consumer`. A product with no path to buyers stays a product.
+2. **Distribution is missing, and the buyers named in the brief are hard to reach.** This lens treats a product with no way to reach customers as not a business. Price, budget, market size, and customer acquisition cost are all not stated. The customers are elderly people, people with limited literacy, migrant workers, and people facing a language mismatch at the bank. The product is a mobile-first web app on a Render free instance that spins down after 15 minutes idle. How the first 100 of those people find the URL, wake the service, and complete a flow is not in the brief. A form-prep utility for people who struggle with forms, delivered as an unsigned web app they must navigate, has a distribution problem at the center of the idea.
 
-3. The brief does not start from a market it can own. It opens with four populations and five interface languages (Tamil, English, Marathi, Hindi, Telugu) together. The artifact those people receive still leaves the banking step outside the product, so there is no share of a completed job to expand from. Market size is not stated. Who else already sells this to the same buyer is not stated. Both are open questions for `/founder-competitors`. Until that map exists, “dominate then expand” has no first market and no adjacent market.
+3. **Four audiences at once is not a monopoly start.** The goal is a big share of a small market, then expansion. The brief lists elderly people, limited literacy, migrant workers, and cross-language bank visits, plus five interface languages (Tamil, English, Marathi, Hindi, Telugu). That is a wide wedge, not a town you can own. Competitors are not researched in this brief, so this lens cannot claim the niche is empty — only that emptiness has not been shown. If banks, official apps, or a generic assistant absorb mixed-language form filling, an unofficial PDF with no integration has no position left to hold in ten years.
+
 ## The questions I would ask the founder
-- Which single slice comes first: one language pair, one banking action, one city or channel? The ₹500 SBI withdrawal in mixed Tamil and English is the only slice the brief makes concrete.
-- Who else, within reach of that same buyer, already turns speech or a helper into a completed bank instruction? Open question for `/founder-competitors`. Do not fill it with guessed names.
-- What is the secret: the specific thing this product gets right that a speech-to-PDF copy gets wrong? The brief does not say.
-- How do the first 100 customers arrive? Open question for `/founder-consumer`. What does each one cost? Open question for `/founder-cfo`.
-- Why is this the moment, and what is still true in ten years if a bank, a branch, or a phone already accepts the same mixed-language sentence?
-- Where is the measured gap versus the next way that same person already handles the form? The brief describes the desired read. It does not report the gap.
-- The people question is unanswered because the brief names no team. This score is of the business. It does not judge a founder.
-## If FUND IF: the conditions
-The vote is PASS. There are no funding conditions.
+- Who else sells form help, voice filling, or mixed-language assistance within reach of the same person at the bank? (Unanswered here; `/founder-competitors` is the next place to look.)
+- What is the *one* small market this can own first — one language, one bank, one transaction — rather than five languages and four customer types?
+- What does this business know that others do not? Mixed-language banking speech is an observation. Once the demo exists, it is not a secret.
+- What stops a copycat in month six, given Docker, a local `.env`, and Gemini?
+- How do the first 100 customers arrive, and what does each one cost? Price and CAC are not stated.
+- Why now — what changed so this is possible or necessary, other than a model you rent?
+- If a bank adds voice to its own forms, what is still yours in ten years?
+- Is this a business or a demo utility? There is no price. The Monopoly lens scores a firm that can take and keep profit, not a live prototype.
 
-A later brief would be a different business: one small market named, a shown gap of about ten times on the thing that market cares about, a path to the first 100 buyers with a cost attached, and something that still blocks a copy after month six. Supplying the missing numbers (competitors, buyer behavior, acquisition cost) answers the questions above. It does not convert this brief into a fund.
+## If FUND IF: the conditions
+Not applicable. This is a PASS.
+
+The Monopoly lens would need a different company, not a punch list on this one: a single beachhead small enough to dominate, a way to reach those buyers that is not “they find the Render URL,” and something that is not Gemini-plus-PDF that a cloner can reproduce. Until those exist, competition (or substitution by banks and generic models) destroys the profit this demo never stated.
